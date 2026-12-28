@@ -206,6 +206,23 @@ static inline void blendPixel(uint32_t *trg, uint32_t color, uint32_t a)
    *trg = out;
 }
 
+// The text of a player who is ready goes smoothly through the colors of the cards
+#define READY_COLOR_MS 400
+
+static uint32_t readyColor(int card, uint32_t ms)
+{
+   const int step = ms / READY_COLOR_MS;
+   const int t = (ms % READY_COLOR_MS) * 256 / READY_COLOR_MS;
+   const uint32_t from = cardColors[(card + step) % 8], to = cardColors[(card + step + 1) % 8];
+   uint32_t color = 0;
+
+   for (int shift = 0; shift < 24; shift += 8)
+   {
+      color |= ((((from >> shift) & 255) * (256 - t) + ((to >> shift) & 255) * t) >> 8) << shift;
+   }
+   return color | (from & 0xff000000);
+}
+
 static void renderCardTexts(const uint32_t *alpha, uint32_t *trg, int factor, int fade)
 {
    const int w = WIDTH * factor, h = HEIGHT * factor;
@@ -214,7 +231,8 @@ static void renderCardTexts(const uint32_t *alpha, uint32_t *trg, int factor, in
 
    for (int card = 0; card < 8; card++)
    {
-      const uint32_t color = fadeColor(cardColors[card], fade);
+      const bool ready = (card < (int)m.nombre_de_dyna) && (m.name_joueur[card] == 4);
+      const uint32_t color = fadeColor(ready ? readyColor(card, SDL_GetTicks()) : cardColors[card], fade);
       const int sx = (11 + 80 * (card % 4)) * factor, sy = (75 + 71 * (card / 4)) * factor;
       const int dx = cardCenters[card][0] * factor / 6 - tw / 2;
       const int dy = cardCenters[card][1] * factor / 6 - th / 2;

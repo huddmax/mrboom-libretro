@@ -69,7 +69,7 @@ Cards are numbered left to right, top row first.
 
 | Player | Card (row, column) | Card colour | Character | Match sprites | Card portrait |
 |---|---|---|---|---|---|
-| **1** | top, 1st | White | **Kaho** | **READY** | to do |
+| **1** | top, 1st | White | **Kaho** | **READY** | **READY** |
 | 2 | top, 2nd | Black | to create | to do | to do |
 | 3 | top, 3rd | Red | to create | to do | to do |
 | 4 | top, 4th | Pink | to create | to do | to do |
@@ -79,6 +79,13 @@ Cards are numbered left to right, top row first.
 | 8 | bottom, 4th | Yellow | to create | to do | to do |
 
 Player 1 is settled: the name is **Kaho**. Only players 2 to 8 still need a name.
+The game fills in and confirms KAHO for player 1; the others still enter 3 letters.
+Her card alternates "KAHO IS READY" and "OYSTER N WINE LOVER" (3 lines of 6 characters,
+letters only: the font has no "&" or "+"). The text of a ready player changes colour.
+
+- [ ] When the other characters are finished: a name and messages of their own on each
+      card, instead of the original jokes ("LAMER!") for players who keep the name AAA.
+
 
 Each new character needs its own name, shape and outfit, with the card colour as
 its main colour. Name the sheets `player2-<name>.png` to `player8-<name>.png`.
@@ -96,7 +103,7 @@ Still to replace:
       and jumping, plus the rider alone in the four directions.
       To decide: which mount (giant crab, seahorse or our own kangaroo).
 - [ ] Victory screens: the original white character is still shown.
-- [ ] White card in the players screen: use Kaho's portrait.
+- [x] White card in the players screen: Kaho's portrait.
 - [ ] Title screen: use our own cast.
 - [ ] App icon: use our own cast.
 - [ ] The other seven players: one original character each, in the same 8x5 sheet of 256x256 cells, plus their cards.
