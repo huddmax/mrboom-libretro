@@ -30,6 +30,16 @@ static HdScreen hdScreens[] = {
     {"title.bmp", 0x0ea600, 21242, NULL, std::vector<uint32_t>()},
     {"players.bmp", 0x03e800, 23002, NULL, std::vector<uint32_t>()}};
 
+// Players screen: the game writes in 8 areas of its own picture, which are moved
+// to the middle of the cards of the new art.
+#define CARDS_BOTTOM 186 // below: scroller, not moved
+#define CARD_TEXT_WIDTH 50
+#define CARD_TEXT_HEIGHT 30
+#define CARD_TEXT_ZOOM 5 // in the 1920x1200 art; 6 would be the size of the rest
+static const int cardCenters[8][2] = { // in the 1920x1200 art
+    {272, 567}, {728, 568}, {1187, 568}, {1645, 568},
+    {270, 962}, {728, 962}, {1188, 962}, {1650, 962}};
+
 #define NB_HD_SCREENS (sizeof(hdScreens) / sizeof(hdScreens[0]))
 
 static SDL_Surface *loadHdScreen(unzFile zip, const char *file)
@@ -97,6 +107,52 @@ static HdScreen *findHdScreen()
       }
    }
    return NULL;
+}
+
+static inline void blendPixel(uint32_t *trg, uint32_t color, uint32_t a)
+{
+   uint32_t out = 0;
+   for (int shift = 0; shift <= 16; shift += 8)
+   {
+      out |= ((((*trg >> shift) & 255) * (255 - a) + ((color >> shift) & 255) * a) / 255) << shift;
+   }
+   *trg = out;
+}
+
+static void renderCardTexts(const uint32_t *ink, const uint32_t *alpha, uint32_t *trg, int factor)
+{
+   const int w = WIDTH * factor, h = HEIGHT * factor;
+   const int tw = CARD_TEXT_WIDTH * CARD_TEXT_ZOOM * factor / 6;
+   const int th = CARD_TEXT_HEIGHT * CARD_TEXT_ZOOM * factor / 6;
+
+   for (int card = 0; card < 8; card++)
+   {
+      const int sx = (11 + 80 * (card % 4)) * factor, sy = (75 + 71 * (card / 4)) * factor;
+      const int dx = cardCenters[card][0] * factor / 6 - tw / 2;
+      const int dy = cardCenters[card][1] * factor / 6 - th / 2;
+
+      for (int y = 0; y < th; y++)
+      {
+         for (int x = 0; x < tw; x++)
+         {
+            // Bilinear, in 1/256 of a pixel
+            const int fx = x * 256 * 6 / CARD_TEXT_ZOOM, fy = y * 256 * 6 / CARD_TEXT_ZOOM;
+            const int px = sx + (fx >> 8), py = sy + (fy >> 8);
+            if ((px + 1 >= w) || (py + 1 >= h) || (dx + x < 0) || (dx + x >= w) || (dy + y < 0) || (dy + y >= h))
+            {
+               continue;
+            }
+            const uint32_t *p = alpha + py * w + px;
+            const int rx = fx & 255, ry = fy & 255;
+            const uint32_t a = (((p[0] & 255) * (256 - rx) + (p[1] & 255) * rx) * (256 - ry) +
+                                ((p[w] & 255) * (256 - rx) + (p[w + 1] & 255) * rx) * ry) >> 16;
+            if (a != 0)
+            {
+               blendPixel(trg + (dy + y) * w + dx + x, ink[(py / factor) * WIDTH + px / factor], a);
+            }
+         }
+      }
+   }
 }
 
 // src: what the game shows, 320x200. trg: factor times bigger.
@@ -178,20 +234,19 @@ static bool renderHdScreen(const uint32_t *src, uint32_t *trg, int factor)
       }
    }
    // Then only what the game drew on top of the background
-   for (int i = 0; i < w * h; i++)
+   int start = 0;
+   if (screen == &hdScreens[1])
+   {
+      renderCardTexts(ink, &alpha[0], trg, factor);
+      start = CARDS_BOTTOM * factor * w;
+   }
+   for (int i = start; i < w * h; i++)
    {
       uint32_t a = alpha[i] & 255;
-      if (a == 0)
+      if (a != 0)
       {
-         continue;
+         blendPixel(trg + i, ink[(i / w / factor) * WIDTH + (i % w) / factor], a);
       }
-      uint32_t t = ink[(i / w / factor) * WIDTH + (i % w) / factor];
-      uint32_t out = 0;
-      for (int shift = 0; shift <= 16; shift += 8)
-      {
-         out |= ((((trg[i] >> shift) & 255) * (255 - a) + ((t >> shift) & 255) * a) / 255) << shift;
-      }
-      trg[i] = out;
    }
    return true;
 }
