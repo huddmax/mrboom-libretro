@@ -11,6 +11,7 @@
 #include "common.hpp"
 #include "MrboomHelper.hpp"
 #include "xbrz.h"
+#include "hdscreens.hpp"
 
 #ifndef SDL_HINT_SHUTDOWN_DBUS_ON_QUIT
 #error Please use at least SDL version 2.30.0
@@ -396,9 +397,12 @@ void UpdateTexture(SDL_Texture *texture, bool skipRendering)
 
    if (xbrzFactor != 1)
    {
-      scale(xbrzFactor, // valid range: 2 - 6
-            (uint32_t *)src, trg, WIDTH, HEIGHT,
-            xbrz::ColorFormat::RGB);
+      if (!renderHdScreen(src, trg, xbrzFactor))
+      {
+         scale(xbrzFactor, // valid range: 2 - 6
+               (uint32_t *)src, trg, WIDTH, HEIGHT,
+               xbrz::ColorFormat::RGB);
+      }
 
       for (row = 0; row < heightTexture; ++row)
       {
@@ -1658,6 +1662,7 @@ int main(int argc, char **argv)
       quit(0);
    }
    printKeys();
+   loadHdScreens();
 
    /*
 #ifdef DEBUG
