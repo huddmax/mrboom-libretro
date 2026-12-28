@@ -39,6 +39,10 @@ static HdScreen hdScreens[] = {
 static const int cardCenters[8][2] = { // in the 1920x1200 art
     {272, 567}, {728, 568}, {1187, 568}, {1645, 568},
     {270, 962}, {728, 962}, {1188, 962}, {1650, 962}};
+// Text of each card, in a dark version of the colour of its frame
+static const uint32_t cardColors[8] = {
+    0x5a6078, 0x1c1c26, 0xc4101c, 0xc81e8a,
+    0x0a3fc4, 0x0072b0, 0x0a7a22, 0x966400};
 
 #define NB_HD_SCREENS (sizeof(hdScreens) / sizeof(hdScreens[0]))
 
@@ -109,6 +113,11 @@ static HdScreen *findHdScreen()
    return NULL;
 }
 
+static inline uint32_t fadeColor(uint32_t color, int fade)
+{
+   return ((((color & 0xff00ff) * fade) >> 8) & 0xff00ff) | ((((color & 0x00ff00) * fade) >> 8) & 0x00ff00);
+}
+
 static inline void blendPixel(uint32_t *trg, uint32_t color, uint32_t a)
 {
    uint32_t out = 0;
@@ -119,7 +128,7 @@ static inline void blendPixel(uint32_t *trg, uint32_t color, uint32_t a)
    *trg = out;
 }
 
-static void renderCardTexts(const uint32_t *ink, const uint32_t *alpha, uint32_t *trg, int factor)
+static void renderCardTexts(const uint32_t *alpha, uint32_t *trg, int factor, int fade)
 {
    const int w = WIDTH * factor, h = HEIGHT * factor;
    const int tw = CARD_TEXT_WIDTH * CARD_TEXT_ZOOM * factor / 6;
@@ -127,6 +136,7 @@ static void renderCardTexts(const uint32_t *ink, const uint32_t *alpha, uint32_t
 
    for (int card = 0; card < 8; card++)
    {
+      const uint32_t color = fadeColor(cardColors[card], fade);
       const int sx = (11 + 80 * (card % 4)) * factor, sy = (75 + 71 * (card / 4)) * factor;
       const int dx = cardCenters[card][0] * factor / 6 - tw / 2;
       const int dy = cardCenters[card][1] * factor / 6 - th / 2;
@@ -148,7 +158,7 @@ static void renderCardTexts(const uint32_t *ink, const uint32_t *alpha, uint32_t
                                 ((p[w] & 255) * (256 - rx) + (p[w + 1] & 255) * rx) * ry) >> 16;
             if (a != 0)
             {
-               blendPixel(trg + (dy + y) * w + dx + x, ink[(py / factor) * WIDTH + px / factor], a);
+               blendPixel(trg + (dy + y) * w + dx + x, color, a);
             }
          }
       }
@@ -228,16 +238,14 @@ static bool renderHdScreen(const uint32_t *src, uint32_t *trg, int factor)
    {
       for (int i = 0; i < w * h; i++)
       {
-         uint32_t rb = (((art[i] & 0xff00ff) * fade) >> 8) & 0xff00ff;
-         uint32_t g = (((art[i] & 0x00ff00) * fade) >> 8) & 0x00ff00;
-         trg[i] = rb | g;
+         trg[i] = fadeColor(art[i], fade);
       }
    }
    // Then only what the game drew on top of the background
    int start = 0;
    if (screen == &hdScreens[1])
    {
-      renderCardTexts(ink, &alpha[0], trg, factor);
+      renderCardTexts(&alpha[0], trg, factor, fade);
       start = CARDS_BOTTOM * factor * w;
    }
    for (int i = start; i < w * h; i++)
