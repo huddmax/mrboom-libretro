@@ -78,6 +78,8 @@ Cards are numbered left to right, top row first.
 | 7 | bottom, 3rd | Green | to create | to do | to do |
 | 8 | bottom, 4th | Yellow | to create | to do | to do |
 
+Player 1 is settled: the name is **Kaho**. Only players 2 to 8 still need a name.
+
 Each new character needs its own name, shape and outfit, with the card colour as
 its main colour. Name the sheets `player2-<name>.png` to `player8-<name>.png`.
 
@@ -102,7 +104,7 @@ Still to replace:
 Before publishing:
 
 - [ ] Play a full match in `Mr Boom.app` with the controllers.
-- [ ] Confirm that Kaho agrees to appear in a public repository, including the name.
+- [x] Kaho agreed to appear in the public repository, including the name.
 
 ---
 
@@ -121,25 +123,3 @@ Status: Implemented, waiting for a real match
 - [x] Recorded demos keep the original bonuses.
 - [x] Compared before and after with bots on all eight levels.
 - [ ] Play a real match and adjust the numbers if needed.
-
----
-
-# Task: Change how the skull works
-
-Status: On hold. The skull was removed from real matches; this applies if it returns.
-
-Originally the skull gave one of these diseases, picked from the `hazard_maladie`
-table, for `duree_conta` frames, and it is contagious between players:
-
-1. Too fast
-2. Too slow
-3. Drops bombs without control
-4. Inverted controls
-5. Cannot drop bombs
-6. Small explosions
-
-- [ ] Decide the new behaviour: which effects stay, new effects, duration,
-      contagion, and whether the skull should appear more or less often.
-- [ ] Update the bots, which avoid the skull and react to some diseases.
-- [ ] Keep the recorded demos in sync.
-- [ ] Test every effect, contagion and the end of the effect.
