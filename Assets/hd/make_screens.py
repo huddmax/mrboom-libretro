@@ -58,18 +58,7 @@ def title(x,y,s,rot=0):
     return g+'</g>'
 def svg(b): return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">{b}</svg>'
 P=[('#fff6df','#7a5cff'),('#fff6df','#ff6fae'),('#ff6b5a','#ffd04a'),('#ff8a7a','#fff6df'),('#4d9dff','#ffd04a'),('#7bbcff','#ff6fae'),('#4fcf6d','#ffd04a'),('#8be08a','#ff6fae')]
-# --- title screen
-r=random.Random(7); b=sky(r)
-b+=firework(250,470,150,'#4fd6c4')+firework(1660,440,175,'#ff8fb3',22)+firework(1230,600,95,'#ffd04a',14)+firework(620,585,80,'#b79bff',14)
-b+=wheel(1560,790,215)+tent(330,1000,360,330,'#fff1d6','#e8486a')+tent(720,1010,230,210,'#fff1d6','#2fae9f')
-b+='<path d="M0 960 Q480 860 960 950 T1920 930 V1200 H0z" fill="#3a1d63"/><path d="M0 1050 Q500 960 1000 1040 T1920 1020 V1200 H0z" fill="#27124a"/>'
-b+=pop(960,820,1.65,*P[0],look=(2,2),arm=70,mouth='open')
-b+=pop(500,960,.92,*P[2],look=(7,-3),arm=30)+pop(1420,955,.92,*P[4],look=(-7,-3),arm=30)
-b+=pop(210,1030,.72,*P[7],look=(7,-4),bow=True,arm=10,mouth='open')+pop(1715,1030,.72,*P[1],look=(-7,-4),bow=True,arm=10,mouth='open')
-for _ in range(110):
-    x,y=r.random()*W,r.random()*H*.85; b+=f'<rect x="{x:.0f}" y="{y:.0f}" width="{r.choice([10,14,18])}" height="8" rx="2" fill="{r.choice(["#ffd04a","#4fd6c4","#ff6f91","#b79bff","#fff"])}" transform="rotate({r.randrange(180)} {x:.0f} {y:.0f})" opacity=".85"/>'
-b+=title(960,330,1.12,-2)
-open(out+'/title.svg','w').write(svg(b))
+# title.bmp is not generated here: it is a separate picture
 # --- players screen: cards must match the text areas of the game (6x of 320x200)
 r=random.Random(11); b=sky(r)+wheel(1690,330,170)+firework(210,190,120,'#4fd6c4')+firework(1370,150,80,'#ffd04a',14)
 b+='<path d="M0 700 Q480 600 960 690 T1920 660 V1200 H0z" fill="#3a1d63"/><path d="M0 930 Q500 850 1000 920 T1920 900 V1200 H0z" fill="#27124a"/><rect y="1138" width="1920" height="62" fill="#160b30" opacity=".75"/>'
