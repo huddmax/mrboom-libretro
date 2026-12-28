@@ -8,6 +8,8 @@
 #include <unistd.h>
 #include <getopt.h>
 #include "mrboom.h"
+#include <algorithm>
+#include <vector>
 #include "common.hpp"
 #include "MrboomHelper.hpp"
 #include "xbrz.h"
@@ -402,6 +404,7 @@ void UpdateTexture(SDL_Texture *texture, bool skipRendering)
          scale(xbrzFactor, // valid range: 2 - 6
                (uint32_t *)src, trg, WIDTH, HEIGHT,
                xbrz::ColorFormat::RGB);
+         renderHdPlayers(trg, xbrzFactor);
       }
 
       for (row = 0; row < heightTexture; ++row)
@@ -450,6 +453,25 @@ int getPlayerAndTypeOfJoystickFromPort(int instance, bool *isControler)
    return (nb_dyna);
 }
 
+// Keyboard players join with the bomb key only. The other action keys work during
+// a match: Return, used to start, would add a player that nobody controls.
+static bool isKeyboardButtonAllowed(int button)
+{
+   return ((button != button_a) && (button != button_x)) || (isGameActive() && !replay());
+}
+
+static void updateKeyboardPlayer(int button, int player, int state)
+{
+   static int held[nb_dyna] = {0};
+   const int mask = 1 << button;
+
+   if (state ? isKeyboardButtonAllowed(button) : ((held[player] & mask) != 0))
+   {
+      held[player] = state ? (held[player] | mask) : (held[player] & ~mask);
+      updateInput(button, player, state, false);
+   }
+}
+
 void updateKeyboard(Uint8 scancode, int state)
 {
    if (IFTRACES)
@@ -467,32 +489,32 @@ void updateKeyboard(Uint8 scancode, int state)
    switch (scancode)
    {
    case SDL_SCANCODE_W:
-      updateInput(button_up, nb_dyna - 2, state, false);
+      updateKeyboardPlayer(button_up, nb_dyna - 2, state);
       break;
 
    case SDL_SCANCODE_S:
-      updateInput(button_down, nb_dyna - 2, state, false);
+      updateKeyboardPlayer(button_down, nb_dyna - 2, state);
       break;
 
    case SDL_SCANCODE_A:
-      updateInput(button_left, nb_dyna - 2, state, false);
+      updateKeyboardPlayer(button_left, nb_dyna - 2, state);
       break;
 
    case SDL_SCANCODE_D:
-      updateInput(button_right, nb_dyna - 2, state, false);
+      updateKeyboardPlayer(button_right, nb_dyna - 2, state);
       break;
 
    case SDL_SCANCODE_LALT:
-      updateInput(button_a, nb_dyna - 2, state, false);
+      updateKeyboardPlayer(button_a, nb_dyna - 2, state);
       break;
 
    case SDL_SCANCODE_LCTRL:
    case SDL_SCANCODE_LGUI:
-      updateInput(button_b, nb_dyna - 2, state, false);
+      updateKeyboardPlayer(button_b, nb_dyna - 2, state);
       break;
 
    case SDL_SCANCODE_LSHIFT:
-      updateInput(button_x, nb_dyna - 2, state, false);
+      updateKeyboardPlayer(button_x, nb_dyna - 2, state);
       break;
 
    case SDL_SCANCODE_SPACE:
@@ -502,51 +524,51 @@ void updateKeyboard(Uint8 scancode, int state)
    case SDL_SCANCODE_RETURN:
       updateInput(button_start, nb_dyna - 2, state, false);
       updateInput(button_start, nb_dyna - 1, state, false);
-      updateInput(button_a, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_a, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_KP_ENTER:
       updateInput(button_start, nb_dyna - 2, state, false);
       updateInput(button_start, nb_dyna - 1, state, false);
-      updateInput(button_x, nb_dyna - 1, state, false); // also jump 1st player
+      updateKeyboardPlayer(button_x, nb_dyna - 1, state); // also jump 1st player
       break;
 
    case SDL_SCANCODE_UP:
-      updateInput(button_up, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_up, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_DOWN:
-      updateInput(button_down, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_down, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_LEFT:
-      updateInput(button_left, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_left, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_RIGHT:
-      updateInput(button_right, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_right, nb_dyna - 1, state);
       break;
    case SDL_SCANCODE_F1:
-      updateInput(button_l, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_l, nb_dyna - 1, state);
       break;
    case SDL_SCANCODE_F2:
-      updateInput(button_r, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_r, nb_dyna - 1, state);
       break;
    case SDL_SCANCODE_PAGEDOWN:
    case SDL_SCANCODE_KP_PERIOD:
-      updateInput(button_a, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_a, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_END:
    case SDL_SCANCODE_RCTRL:
    case SDL_SCANCODE_RGUI:
    case SDL_SCANCODE_KP_0:
-      updateInput(button_b, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_b, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_HOME:
    case SDL_SCANCODE_RSHIFT:
-      updateInput(button_x, nb_dyna - 1, state, false);
+      updateKeyboardPlayer(button_x, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_ESCAPE:
@@ -1121,6 +1143,205 @@ int multiplyClock(int t, int factor)
    return ((seconds / 60) << 8) | (((seconds % 60) / 10) << 4) | (seconds % 10);
 }
 
+// Bonuses of the real matches: 50% more than the original, then 30% fewer bombs
+// and flames, and about 7 eggs when every block is destroyed. No skull, roller
+// skates, heart, clock, triple bomb or banana.
+// Half of the bombs and flames left become pushes and remote controls. A repeated
+// push or remote control gives one bomb and one flame.
+//
+// Each destroyed block reads the next entry of a sequence of 99 indexes
+// (hazard_bonus). The index gives the bonus of the level (correspondance_bonus),
+// 0 is nothing. Killed monsters use the second table.
+#define BONUS_SEQUENCE (offsetof(struct Mem, viseur_hazard_bonus) - offsetof(struct Mem, hazard_bonus))
+#define BONUS_BOMB 54
+#define BONUS_FLAME 64
+#define BONUS_REMOTE 104
+#define BONUS_PUSH 114
+#define BONUS_EGG 193
+#define MAX_FLAME 16
+#define BONUS_BANANA 154
+#define BONUS_EGGS_MIN 6
+#define EGGS_PER_MATCH 7
+#define FEWER_BOMBS_AND_FLAMES 30 // percent
+bool moreBonuses = true;
+extern "C" void (*bonusHook)(int player, unsigned char *bonus);
+
+static bool isRemovedBonus(db bonus)
+{
+   return (bonus == 74) || (bonus == 94) || (bonus == 124) || (bonus == 134) || // skull, heart, skates, clock
+          (bonus == 144) || (bonus == BONUS_BANANA);                            // triple bomb
+}
+
+// Changes some entries of a kind into another one, evenly spread
+static void convertBonuses(std::vector<db> &bonuses, db from, db to, int quantity)
+{
+   const int total = std::count(bonuses.begin(), bonuses.end(), from);
+   int seen = 0, done = 0;
+
+   for (size_t i = 0; i < bonuses.size(); i++)
+   {
+      if (bonuses[i] == from)
+      {
+         seen++;
+         if (done < seen * std::min(quantity, total) / total)
+         {
+            bonuses[i] = to;
+            done++;
+         }
+      }
+   }
+}
+
+// The second push or remote control is a bomb, taken at once by the game, and a flame
+static void repeatedBonus(int player, unsigned char *bonus)
+{
+   if (!moreBonuses || replay() || (player < 0) || (player >= nb_dyna))
+   {
+      return;
+   }
+   const bool remote = (*bonus >= BONUS_REMOTE) && (*bonus < BONUS_REMOTE + 10);
+   const bool push = (*bonus >= BONUS_PUSH) && (*bonus < BONUS_PUSH + 10);
+   dd *info = (dd *)((db *)&m + m.infojoueur[player]); // bombs, flame, ..., remote control
+
+   if ((remote && (info[4] == 1)) || (push && (m.pousseur[player] == 1)))
+   {
+      if (info[1] < MAX_FLAME)
+      {
+         info[1]++;
+      }
+      *bonus = BONUS_BOMB;
+   }
+}
+
+void changeBonuses(bool enable)
+{
+   static db original[BONUS_SEQUENCE];
+   static bool saved = false;
+   static const db extras[] = {54, 64, 114, 54, 64, 104, 54, 64, 84, 114};
+   db *sequence = (db *)&m + offsetof(struct Mem, hazard_bonus);
+   const int size = BONUS_SEQUENCE;
+
+   if (!saved)
+   {
+      memcpy(original, sequence, size);
+      saved = true;
+   }
+   memcpy(sequence, original, size);
+   if (!enable)
+   {
+      return;
+   }
+   std::vector<db> bonuses(size);
+   int before = 0, now = 0, eggs = 0;
+   for (int i = 0; i < size; i++)
+   {
+      bonuses[i] = m.correspondance_bonus[original[i]];
+      // One level is full of bananas: they do not count for its total
+      before += (bonuses[i] != 0) && (bonuses[i] != BONUS_BANANA);
+      if (isRemovedBonus(bonuses[i]))
+      {
+         bonuses[i] = 0;
+      }
+      now += bonuses[i] != 0;
+      eggs += bonuses[i] == BONUS_EGG;
+   }
+   const int target = std::min(size, (before * 3 + 1) / 2); // rounded up
+   const int missing = target - now, holes = size - now;
+   int extra = 0;
+   for (int i = 0, hole = 0, added = 0; i < size; i++)
+   {
+      if (bonuses[i] != 0)
+      {
+         continue;
+      }
+      hole++;
+      // Spread evenly over the empty entries
+      if (added < hole * missing / holes)
+      {
+         added++;
+         if ((eggs < BONUS_EGGS_MIN) && (added % 4 == 1))
+         {
+            bonuses[i] = BONUS_EGG;
+            eggs++;
+         }
+         else
+         {
+            bonuses[i] = extras[extra++ % sizeof(extras)];
+         }
+      }
+   }
+   const db reduced[] = {BONUS_BOMB, BONUS_FLAME};
+   for (int k = 0; k < 2; k++)
+   {
+      const int total = std::count(bonuses.begin(), bonuses.end(), reduced[k]);
+      convertBonuses(bonuses, reduced[k], 0, (total * FEWER_BOMBS_AND_FLAMES + 50) / 100);
+   }
+   for (int k = 0; k < 2; k++)
+   {
+      const int half = (std::count(bonuses.begin(), bonuses.end(), reduced[k]) + 1) / 2;
+      for (int i = 0; i < half; i++)
+      {
+         const bool remote = std::count(bonuses.begin(), bonuses.end(), (db)BONUS_REMOTE) <
+                             std::count(bonuses.begin(), bonuses.end(), (db)BONUS_PUSH);
+         // One at a time, from alternate places of the sequence
+         const int total = std::count(bonuses.begin(), bonuses.end(), reduced[k]);
+         int skip = (i % 2) ? total / 2 : 0;
+         for (int j = 0; j < size; j++)
+         {
+            if ((bonuses[j] == reduced[k]) && (skip-- == 0))
+            {
+               bonuses[j] = remote ? BONUS_REMOTE : BONUS_PUSH;
+               break;
+            }
+         }
+      }
+   }
+   int blocks = 0;
+   for (size_t i = 0; i < sizeof(m.truc); i++)
+   {
+      blocks += ((const db *)m.truc)[i] == 2;
+   }
+   if (blocks > 0)
+   {
+      const int wanted = (EGGS_PER_MATCH * size + blocks / 2) / blocks;
+      eggs = std::count(bonuses.begin(), bonuses.end(), (db)BONUS_EGG);
+      if (wanted > eggs)
+      {
+         convertBonuses(bonuses, 0, BONUS_EGG, wanted - eggs);
+      }
+      else
+      {
+         convertBonuses(bonuses, BONUS_EGG, 0, eggs - wanted);
+      }
+   }
+   // Back to indexes: 0 is nothing, then one index per kind of bonus
+   db table[16] = {0};
+   int kinds = 1;
+   for (int i = 0; i < size; i++)
+   {
+      int index = 0;
+      while ((index < kinds) && (table[index] != bonuses[i]))
+      {
+         index++;
+      }
+      if (index == kinds)
+      {
+         table[kinds++] = bonuses[i]; // at most 12 kinds exist
+      }
+      sequence[i] = index;
+   }
+   memcpy(m.correspondance_bonus, table, sizeof(table));
+   static const db monsterExtras[] = {114, 54, 104, 64, 84};
+   extra = 0;
+   for (int i = 0; i < 16; i++)
+   {
+      if (isRemovedBonus(m.correspondance_bonus2[i]))
+      {
+         m.correspondance_bonus2[i] = monsterExtras[extra++ % sizeof(monsterExtras)];
+      }
+   }
+}
+
 // Give more time when a match starts. The recorded demos of the menu
 // must keep the original duration to stay in sync.
 void extendMatchTime()
@@ -1128,6 +1349,10 @@ void extendMatchTime()
    static bool wasActive = false;
    bool active = isGameActive();
 
+   if (active && !wasActive)
+   {
+      changeBonuses(moreBonuses && !replay());
+   }
    if (active && !wasActive && !replay())
    {
       m.temps = multiplyClock(m.temps, timeFactor);
@@ -1586,6 +1811,7 @@ int main(int argc, char **argv)
          log_info("-i option given. Levels duration x%d.\n", timeFactor);
          break;
 
+
       case 'w':
          fullscreen = false;
          break;
@@ -1663,6 +1889,7 @@ int main(int argc, char **argv)
    }
    printKeys();
    loadHdScreens();
+   bonusHook = repeatedBonus;
 
    /*
 #ifdef DEBUG

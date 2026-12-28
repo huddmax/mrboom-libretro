@@ -11,10 +11,12 @@
 #include <SDL.h>
 #include <minizip/unzip.h>
 #include <string.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include "mrboom.h"
 #include "common.hpp"
+#include "MrboomHelper.hpp"
 #include "xbrz.h"
 
 struct HdScreen
@@ -72,6 +74,76 @@ static SDL_Surface *loadHdScreen(unzFile zip, const char *file)
    return result;
 }
 
+// The white player, drawn over the picture in high resolution.
+// player1.bmp: cells of 256x256. Rows: front, right, left, back (3 frames each)
+// and the 8 frames of the defeat.
+#define PLAYER_CELL 256
+#define PLAYER_FEET 240        // bottom of the feet in the cell
+#define PLAYER_SIZE 26         // size of a cell in the 320x200 picture
+#define PLAYER_SPRITES 0x8ca00 // original sprites of the white player
+#define MAX_HD_PLAYERS 8
+
+extern "C" int (*playerSpriteHook)(unsigned int source, unsigned int position, int flash);
+
+struct HdPlayer
+{
+   int column, row, x, y;
+   bool flash;
+   db behind[WIDTH * HEIGHT]; // the picture when the player was drawn
+};
+
+static SDL_Surface *hdPlayerSheet = NULL;
+static HdPlayer hdPlayers[MAX_HD_PLAYERS];
+static int nbHdPlayers = 0;
+static int hdPlayersFrame = -1;
+
+static int hdPlayerHook(unsigned int source, unsigned int position, int flash)
+{
+   if ((source < PLAYER_SPRITES) || (source >= PLAYER_SPRITES + 25 * WIDTH))
+   {
+      return 0;
+   }
+   const int line = (source - PLAYER_SPRITES) / WIDTH, x = (source - PLAYER_SPRITES) % WIDTH;
+   int row, column;
+
+   if ((x % 24 == 0) && (line == 0) && (x / 24 < 12))
+   {
+      row = x / 24 / 3;
+      column = x / 24 % 3;
+   }
+   else if ((x == 12 * 24) && (line == 0))
+   {
+      row = 4;
+      column = 0;
+   }
+   else if ((x % 24 == 0) && (line == 24) && (x / 24 < 7))
+   {
+      row = 4;
+      column = 1 + x / 24;
+   }
+   else
+   {
+      return 0;
+   }
+   if (hdPlayersFrame != frameNumber())
+   {
+      hdPlayersFrame = frameNumber();
+      nbHdPlayers = 0;
+   }
+   if (nbHdPlayers == MAX_HD_PLAYERS)
+   {
+      return 0;
+   }
+   HdPlayer &player = hdPlayers[nbHdPlayers++];
+   player.row = row;
+   player.column = column;
+   player.x = position % WIDTH;
+   player.y = position / WIDTH;
+   player.flash = flash != 0;
+   memcpy(player.behind, m.buffer, sizeof(player.behind));
+   return 1;
+}
+
 static void loadHdScreens()
 {
    char *base = SDL_GetBasePath();
@@ -87,6 +159,12 @@ static void loadHdScreens()
    for (unsigned int i = 0; i < NB_HD_SCREENS; i++)
    {
       hdScreens[i].art = loadHdScreen(zip, hdScreens[i].file);
+   }
+   SDL_Surface *sheet = loadHdScreen(zip, "player1.bmp");
+   if (sheet != NULL)
+   {
+      hdPlayerSheet = sheet;
+      playerSpriteHook = hdPlayerHook;
    }
    unzClose(zip);
 }
@@ -257,6 +335,98 @@ static bool renderHdScreen(const uint32_t *src, uint32_t *trg, int factor)
       }
    }
    return true;
+}
+
+// The sheet at the size of the texture, averaged, premultiplied by alpha
+static const std::vector<uint32_t> &scaledPlayerSheet(int size)
+{
+   static std::vector<uint32_t> scaled;
+   const int columns = hdPlayerSheet->w / PLAYER_CELL, rows = hdPlayerSheet->h / PLAYER_CELL;
+   const int w = columns * size, h = rows * size;
+
+   if ((int)scaled.size() == w * h)
+   {
+      return scaled;
+   }
+   scaled.assign(w * h, 0);
+   for (int y = 0; y < h; y++)
+   {
+      const int y0 = y * PLAYER_CELL / size, y1 = std::max(y0 + 1, (y + 1) * PLAYER_CELL / size);
+      for (int x = 0; x < w; x++)
+      {
+         const int x0 = x * PLAYER_CELL / size, x1 = std::max(x0 + 1, (x + 1) * PLAYER_CELL / size);
+         uint32_t a = 0, r = 0, g = 0, b = 0, n = (x1 - x0) * (y1 - y0);
+         for (int sy = y0; sy < y1; sy++)
+         {
+            const uint32_t *line = (const uint32_t *)((const Uint8 *)hdPlayerSheet->pixels + sy * hdPlayerSheet->pitch);
+            for (int sx = x0; sx < x1; sx++)
+            {
+               const uint32_t c = line[sx], ca = c >> 24;
+               a += ca;
+               r += ((c >> 16) & 255) * ca / 255;
+               g += ((c >> 8) & 255) * ca / 255;
+               b += (c & 255) * ca / 255;
+            }
+         }
+         scaled[y * w + x] = ((a / n) << 24) | ((r / n) << 16) | ((g / n) << 8) | (b / n);
+      }
+   }
+   return scaled;
+}
+
+static void renderHdPlayers(uint32_t *trg, int factor)
+{
+   // The frame number has already moved on when the picture is shown
+   if ((nbHdPlayers == 0) || ((hdPlayersFrame + 1 != frameNumber()) && !isGamePaused()))
+   {
+      return;
+   }
+   const int size = PLAYER_SIZE * factor, w = WIDTH * factor;
+   const std::vector<uint32_t> &sheet = scaledPlayerSheet(size);
+   const int sheetWidth = hdPlayerSheet->w / PLAYER_CELL * size;
+
+   // Fades: brightness of the lightest colour of the original sprite
+   int light = 0;
+   for (int i = 0; i < 23 * WIDTH; i++)
+   {
+      const db color = m.heap[PLAYER_SPRITES + i];
+      if ((i % WIDTH < 23) && (color != 0))
+      {
+         light = std::max(light, (int)m.vgaPalette[color * 3 + 1]);
+      }
+   }
+   const uint32_t fade = std::min(256, light * 256 / 63);
+
+   for (int p = 0; p < nbHdPlayers; p++)
+   {
+      const HdPlayer &player = hdPlayers[p];
+      const int left = (player.x * 2 + 23) * factor / 2 - size / 2;
+      const int top = (player.y + 20) * factor - size * PLAYER_FEET / PLAYER_CELL;
+
+      for (int y = std::max(0, -top); (y < size) && (top + y < HEIGHT * factor); y++)
+      {
+         for (int x = std::max(0, -left); (x < size) && (left + x < w); x++)
+         {
+            const uint32_t c = sheet[(player.row * size + y) * sheetWidth + player.column * size + x];
+            const uint32_t a = c >> 24;
+            const int i = (top + y) / factor * WIDTH + (left + x) / factor;
+
+            // Something was drawn in front of the player
+            if ((a == 0) || (m.vgaRam[i] != player.behind[i]))
+            {
+               continue;
+            }
+            uint32_t *t = &trg[(top + y) * w + left + x];
+            uint32_t out = 0;
+            for (int shift = 0; shift <= 16; shift += 8)
+            {
+               const uint32_t color = (player.flash ? a : (c >> shift) & 255) * fade >> 8;
+               out |= std::min((uint32_t)255, color + ((*t >> shift) & 255) * (255 - a) / 255) << shift;
+            }
+            *t = out;
+         }
+      }
+   }
 }
 
 #endif

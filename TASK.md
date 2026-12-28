@@ -1,6 +1,11 @@
 # Task: Prevent unwanted keyboard players in controller-only matches
 
-Status: Proposed / not implemented
+Status: Main problem fixed; the lobby improvements are still proposals
+
+Fixed: keyboard players join only with the bomb key (Command or Ctrl), with or
+without controllers. Return starts the match without joining.
+Confirmed cause: Return was also an action button of the last keyboard player.
+Still to do: check it in a real match with the controllers.
 
 ## Problem
 
@@ -45,4 +50,96 @@ Relevant files:
 - [Shared input processing](common.cpp)
 - [Lobby/enrollment logic](mrboom.c)
 
-This is a proposal and preliminary code-review diagnosis; no fixes have been implemented or tested yet.
+The remaining items above are proposals; only the fix described in the status was implemented.
+
+---
+
+# Task: Replace the remaining original characters
+
+Status: In progress
+
+Done:
+
+- [x] Kaho replaces the white character during matches: walking in four directions and the defeat animation.
+
+## Player positions
+
+Positions follow the order in which people join, whatever controller they use.
+Cards are numbered left to right, top row first.
+
+| Player | Card (row, column) | Card colour | Character | Match sprites | Card portrait |
+|---|---|---|---|---|---|
+| **1** | top, 1st | White | **Kaho** | **READY** | to do |
+| 2 | top, 2nd | Black | to create | to do | to do |
+| 3 | top, 3rd | Red | to create | to do | to do |
+| 4 | top, 4th | Pink | to create | to do | to do |
+| 5 | bottom, 1st | Blue | to create | to do | to do |
+| 6 | bottom, 2nd | Light blue | to create | to do | to do |
+| 7 | bottom, 3rd | Green | to create | to do | to do |
+| 8 | bottom, 4th | Yellow | to create | to do | to do |
+
+Each new character needs its own name, shape and outfit, with the card colour as
+its main colour. Name the sheets `player2-<name>.png` to `player8-<name>.png`.
+
+Sheet: 2048x1280, 8 columns x 5 rows of 256x256 cells, flat green background,
+feet at line 240 of each cell. Rows: front, right, left, back (3 frames each),
+defeat (8 frames).
+
+Still to replace:
+
+- [ ] Mount (looks like a kangaroo; called "lapin" in the code): when Kaho rides
+      it, she is replaced by the original white character. Rider and mount are a
+      single picture, so a second sheet is needed, with our own mount design:
+      front, right, left and back, each with standing, step 1, step 2, crouching
+      and jumping, plus the rider alone in the four directions.
+      To decide: which mount (giant crab, seahorse or our own kangaroo).
+- [ ] Victory screens: the original white character is still shown.
+- [ ] White card in the players screen: use Kaho's portrait.
+- [ ] Title screen: use our own cast.
+- [ ] App icon: use our own cast.
+- [ ] The other seven players: one original character each, in the same 8x5 sheet of 256x256 cells, plus their cards.
+
+Before publishing:
+
+- [ ] Play a full match in `Mr Boom.app` with the controllers.
+- [ ] Confirm that Kaho agrees to appear in a public repository, including the name.
+
+---
+
+# Task: More powers and mount eggs
+
+Status: Implemented, waiting for a real match
+
+- [x] 50% more powers per level, rounded up (`changeBonuses` in `sdl2/sdl2.cpp`).
+- [x] Skull, roller skates, heart, clock, triple bomb and banana removed, also from the killed monsters.
+- [x] Then 30% fewer bombs and flames. Their places stay empty, so the total is
+      now less than 50% above the original.
+- [x] Half of the remaining bombs and flames became pushes and remote controls.
+- [x] A repeated push or remote control gives one bomb and one flame (maximum 16).
+- [x] Pushing a bomb and detonating it while it moves: works (simulated player).
+- [x] About 7 eggs per match when every block is destroyed.
+- [x] Recorded demos keep the original bonuses.
+- [x] Compared before and after with bots on all eight levels.
+- [ ] Play a real match and adjust the numbers if needed.
+
+---
+
+# Task: Change how the skull works
+
+Status: On hold. The skull was removed from real matches; this applies if it returns.
+
+Originally the skull gave one of these diseases, picked from the `hazard_maladie`
+table, for `duree_conta` frames, and it is contagious between players:
+
+1. Too fast
+2. Too slow
+3. Drops bombs without control
+4. Inverted controls
+5. Cannot drop bombs
+6. Small explosions
+
+- [ ] Decide the new behaviour: which effects stay, new effects, duration,
+      contagion, and whether the skull should appear more or less often.
+- [ ] Update the bots, which avoid the skull and react to some diseases.
+- [ ] Keep the recorded demos in sync.
+- [ ] Test every effect, contagion and the end of the effect.
