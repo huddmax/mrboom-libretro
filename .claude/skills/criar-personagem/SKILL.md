@@ -13,7 +13,8 @@ description: Cria um personagem novo (players 2 a 8) do Mr. Boom - perguntas, pr
 - Como é o final dele quando perde. A ostra é da Kaho: cada um tem o seu.
 
 O personagem é original, com formato e estilo próprios. Se for inspirado numa pessoa real,
-confirme que ela aceita aparecer num repositório público. A foto nunca entra no repositório.
+confirme que ela aceita aparecer num repositório público. A foto original e os
+desenhos de referência nunca entram no repositório: só a grade pronta.
 
 ## 2. Preparar o prompt
 

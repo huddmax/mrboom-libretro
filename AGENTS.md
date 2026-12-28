@@ -13,7 +13,10 @@ Quando algo importante for decidido, anote em "Memórias", no fim deste arquivo.
 - Trabalhe só neste fork (`huddmax/mrboom-libretro`). Nada de push, issue ou pull
   request para o projeto original. No `gh`, use sempre `--repo huddmax/mrboom-libretro`.
 - Teste e mostre o resultado antes. Commit e push só quando o dono pedir.
-- O fork é público: sem fotos de pessoas, e-mails, senhas ou caminhos pessoais.
+- **Nunca envie fotos originais de pessoas**, nem recortadas ou editadas. De cada
+  personagem, suba só as animações estritamente necessárias. Fotos e desenhos de
+  referência ficam no computador do dono.
+- O fork é público: sem e-mails, senhas ou caminhos pessoais.
   Nos commits, use o e-mail `noreply` do GitHub.
 - Os personagens novos são originais. As artes feitas pelo dono têm preferência.
 - Usamos a versão SDL2 nativa, não o RetroArch.

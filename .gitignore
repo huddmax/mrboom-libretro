@@ -19,3 +19,12 @@ mrboom
 !tools/asm/src/mrboom
 .vscode/
 TODO
+
+# Photos and reference pictures stay on the computer
+improving/
+fotos/
+photos/
+*.jpg
+*.jpeg
+*.heic
+*.HEIC
