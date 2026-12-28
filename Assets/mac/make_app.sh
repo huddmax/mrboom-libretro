@@ -5,6 +5,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 APP="${1:-$REPO/../Mr Boom.app}"
 cd "$REPO"
+[ -e libretro-common/include/file/file_path.h ] || git submodule update --init --depth 1
 export LIBRARY_PATH="$(brew --prefix)/lib"
 rm -f sdl2/sdl2.o mrboom # headers are not tracked by the Makefile
 make -j6 mrboom LIBSDL2=1
