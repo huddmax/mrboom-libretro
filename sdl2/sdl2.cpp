@@ -48,6 +48,91 @@ SDL_GameController *gameControllers[nb_dyna] = {0};
 
 int joysticksInstance[nb_dyna];
 
+#define NB_STICKS_MAX_PER_PAD 2
+
+// Stick state, per player so that pads never affect each other.
+int axis[nb_dyna][NB_STICKS_MAX_PER_PAD * 2] = {{0}};
+
+enum PadType
+{
+   PAD_UNMAPPED, // no SDL mapping: raw button numbers
+   PAD_GENERIC,
+   PAD_SWITCH_PRO,
+   PAD_JOYCON_LEFT,  // held sideways
+   PAD_JOYCON_RIGHT, // held sideways
+   NB_PAD_TYPES
+};
+
+// Game action for each face button, by physical position.
+// SDL already rotates the buttons and the stick of a sideways Joy-Con,
+// so no rotation must be done here.
+struct PadProfile
+{
+   const char *name;
+   int south;
+   int east;
+   int west;
+   int north;
+};
+
+// button_b: lay bomb, button_a: ignite bomb, button_x: jump
+static const PadProfile padProfiles[NB_PAD_TYPES] = {
+    {"unmapped joystick", button_a, button_b, button_x, button_y},
+    {"gamepad", button_b, button_a, button_y, button_x},
+    {"Switch Pro Controller", button_b, button_a, button_y, button_x},
+    {"Joy-Con (L) sideways", button_b, button_a, button_y, button_x},
+    {"Joy-Con (R) sideways", button_b, button_a, button_y, button_x}};
+
+PadType padTypes[nb_dyna] = {PAD_UNMAPPED};
+
+PadType getPadType(SDL_GameController *gc)
+{
+   if (gc == NULL)
+   {
+      return PAD_UNMAPPED;
+   }
+   // Vendor/product first: it does not depend on the SDL driver in use
+   if (SDL_GameControllerGetVendor(gc) == 0x057e)
+   {
+      switch (SDL_GameControllerGetProduct(gc))
+      {
+      case 0x2006:
+         return PAD_JOYCON_LEFT;
+
+      case 0x2007:
+         return PAD_JOYCON_RIGHT;
+
+      case 0x2009:
+         return PAD_SWITCH_PRO;
+      }
+   }
+   switch (SDL_GameControllerGetType(gc))
+   {
+   case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:
+      return PAD_SWITCH_PRO;
+
+   case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+      return PAD_JOYCON_LEFT;
+
+   case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+      return PAD_JOYCON_RIGHT;
+
+   default:
+      return PAD_GENERIC;
+   }
+}
+
+// To be called before SDL_Init
+void setControllerHints()
+{
+   // SDL_CONTROLLER_BUTTON_A is always the south button, whatever its label
+   SDL_SetHintWithPriority(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0", SDL_HINT_OVERRIDE);
+   // One player per Joy-Con, held sideways
+   SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_JOY_CONS, "1");
+   SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS, "0");
+   SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS, "0");
+}
+
 static clock_t begin;
 unsigned int nbFrames = 0;
 int testAI = 0;
@@ -80,6 +165,30 @@ void printJoystick()
    }
 }
 
+void updateInput(int keyid, int playerNumber, int state, bool isIA)
+{
+   if (!checkDemoMode)
+   {
+      mrboom_update_input(keyid, playerNumber, state, isIA);
+   }
+}
+
+// Release everything a disconnected pad was holding
+void releasePad(int player)
+{
+   const int buttons[] = {button_up, button_down, button_left, button_right, button_a, button_b, button_x};
+
+   for (unsigned int i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++)
+   {
+      updateInput(buttons[i], player, 0, false);
+   }
+   for (int i = 0; i < NB_STICKS_MAX_PER_PAD * 2; i++)
+   {
+      axis[player][i] = 0;
+   }
+   padTypes[player] = PAD_UNMAPPED;
+}
+
 void removeJoystick(int instance)
 {
    int i;
@@ -91,8 +200,9 @@ void removeJoystick(int instance)
    for (i = 0; i < nb_dyna; i++)
    {
 
-      if (joysticksInstance[i] == instance)
+      if ((joysticks[i] != 0) && (joysticksInstance[i] == instance))
       {
+         releasePad(i);
          if (gameControllers[i] != 0)
          {
             SDL_GameControllerClose(gameControllers[i]);
@@ -107,17 +217,29 @@ void removeJoystick(int instance)
    }
 }
 
-void updateInput(int keyid, int playerNumber, int state, bool isIA)
+bool isJoyConPair(int vendor, int product)
 {
-   if (!checkDemoMode)
-   {
-      mrboom_update_input(keyid, playerNumber, state, isIA);
-   }
+   return (vendor == 0x057e) && (product == 0x2008);
 }
 
 void addJoystick(int index)
 {
    SDL_GameController *gc;
+
+   // macOS also exposes two Joy-Cons as an extra "Joy-Con (L/R)" device:
+   // ignore it when they are already there as individual pads.
+   if (isJoyConPair(SDL_JoystickGetDeviceVendor(index), SDL_JoystickGetDeviceProduct(index)))
+   {
+      for (int i = 0; i < nb_dyna; i++)
+      {
+         if ((joysticks[i] != 0) && ((padTypes[i] == PAD_JOYCON_LEFT) || (padTypes[i] == PAD_JOYCON_RIGHT)))
+         {
+            log_info("Ignoring duplicate %s\n", SDL_JoystickNameForIndex(index));
+            return;
+         }
+      }
+   }
+
    SDL_Joystick *joystick = SDL_JoystickOpen(index);
    char guid[64];
    int noFreePlayer = 1;
@@ -141,6 +263,18 @@ void addJoystick(int index)
       log_info("SDL_GameControllerName:%s mapping:%s\n", SDL_GameControllerName(gc), SDL_GameControllerMappingForIndex(index));
    }
 
+   if ((getPadType(gc) == PAD_JOYCON_LEFT) || (getPadType(gc) == PAD_JOYCON_RIGHT))
+   {
+      // Same thing when the pair was detected first
+      for (int i = 0; i < nb_dyna; i++)
+      {
+         if ((joysticks[i] != 0) && isJoyConPair(SDL_JoystickGetVendor(joysticks[i]), SDL_JoystickGetProduct(joysticks[i])))
+         {
+            removeJoystick(joysticksInstance[i]);
+         }
+      }
+   }
+
    for (int i = 0; i < nb_dyna; i++)
    {
       if (joysticks[i] == 0)
@@ -148,6 +282,8 @@ void addJoystick(int index)
          joysticks[i] = joystick;
          gameControllers[i] = gc;
          joysticksInstance[i] = SDL_JoystickInstanceID(joystick);
+         padTypes[i] = getPadType(gc);
+         log_info("Pad %d: %s\n", i + 1, padProfiles[padTypes[i]].name);
          if (IFTRACES)
          {
             log_info("Joystick instance %d added for player %d\n", joysticksInstance[i], i);
@@ -453,10 +589,6 @@ SDL_Window *window;
 int width = 0;
 int height = 0;
 
-#define NB_STICKS_MAX_PER_PAD 2
-
-int axis[NB_STICKS_MAX_PER_PAD * 2] = {0, 0, 0, 0};
-
 void pollEvent()
 {
    SDL_Event e;
@@ -543,6 +675,12 @@ void pollEvent()
          {
             log_info("SDL_CONTROLLERAXISMOTION\n");
          }
+         player = getPlayerAndTypeOfJoystickFromPort(e.jaxis.which, &isController);
+         if (player == nb_dyna)
+         {
+            log_error("player == nb_dyna\n");
+            break;
+         }
          if (e.jaxis.axis >= NB_STICKS_MAX_PER_PAD * 2)
          {
             if (IFTRACES)
@@ -554,15 +692,15 @@ void pollEvent()
 
          if (e.jaxis.value < -joystickDeadZone)
          {
-            axis[e.jaxis.axis] = -1;
+            axis[player][e.jaxis.axis] = -1;
          }
          else if (e.jaxis.value > joystickDeadZone)
          {
-            axis[e.jaxis.axis] = 1;
+            axis[player][e.jaxis.axis] = 1;
          }
          else
          {
-            axis[e.jaxis.axis] = 0;
+            axis[player][e.jaxis.axis] = 0;
          }
 
          if (IFTRACES)
@@ -571,7 +709,7 @@ void pollEvent()
          }
          if ((e.jaxis.axis == 0) || (e.jaxis.axis == 2))
          {
-            if ((axis[0] == 1) || (axis[2] == 1))
+            if ((axis[player][0] == 1) || (axis[player][2] == 1))
             {
                if (IFTRACES)
                {
@@ -580,7 +718,7 @@ void pollEvent()
                updateInput(button_right, getPlayerFromJoystickPort(e.jaxis.which), 1, false);
                updateInput(button_left, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
             }
-            else if ((axis[0] == -1) || (axis[2] == -1))
+            else if ((axis[player][0] == -1) || (axis[player][2] == -1))
             {
                if (IFTRACES)
                {
@@ -601,7 +739,7 @@ void pollEvent()
          }
          if ((e.jaxis.axis == 1) || (e.jaxis.axis == 3))
          {
-            if ((axis[1] == 1) || (axis[3] == 1))
+            if ((axis[player][1] == 1) || (axis[player][3] == 1))
             {
                if (IFTRACES)
                {
@@ -610,7 +748,7 @@ void pollEvent()
                updateInput(button_down, getPlayerFromJoystickPort(e.jaxis.which), 1, false);
                updateInput(button_up, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
             }
-            else if ((axis[1] == -1) || (axis[3] == -1))
+            else if ((axis[player][1] == -1) || (axis[player][3] == -1))
             {
                if (IFTRACES)
                {
@@ -742,13 +880,13 @@ void pollEvent()
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_A:
 
          
-            updateInput(button_a, player, 1, false);
+            updateInput(padProfiles[padTypes[player]].south, player, 1, false);
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_A\n");
             break;
 
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_B:
-            updateInput(button_b, player, 1, false);
+            updateInput(padProfiles[padTypes[player]].east, player, 1, false);
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_B\n");
             break;
@@ -756,13 +894,13 @@ void pollEvent()
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_X:
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_X\n");
-            updateInput(button_x, player, 1, false);
+            updateInput(padProfiles[padTypes[player]].west, player, 1, false);
             break;
 
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_Y:
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_Y\n");
-            updateInput(button_y, player, 1, false);
+            updateInput(padProfiles[padTypes[player]].north, player, 1, false);
             break;
 
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
@@ -849,30 +987,35 @@ void pollEvent()
          {
             log_info("Controller %d button %d isController %d UP\n", e.jbutton.which, e.jbutton.button, isController);
          }
+         if (player == nb_dyna)
+         {
+            log_error("player == nb_dyna\n");
+            break;
+         }
          switch (e.jbutton.button)
          {
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_A:
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_A\n");
-            updateInput(button_a, player, 0, false);
+            updateInput(padProfiles[padTypes[player]].south, player, 0, false);
             break;
 
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_B:
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_B\n");
-            updateInput(button_b, player, 0, false);
+            updateInput(padProfiles[padTypes[player]].east, player, 0, false);
             break;
 
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_X:
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_X\n");
-            updateInput(button_x, player, 0, false);
+            updateInput(padProfiles[padTypes[player]].west, player, 0, false);
             break;
 
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_Y:
             if (IFTRACES)
                log_info("SDL_CONTROLLER_BUTTON_Y\n");
-            updateInput(button_y, player, 0, false);
+            updateInput(padProfiles[padTypes[player]].north, player, 0, false);
             break;
 
          case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
@@ -1435,6 +1578,7 @@ int main(int argc, char **argv)
    SDL_EventState(SDL_JOYBUTTONUP, SDL_ENABLE);
 
    SDL_JoystickEventState(SDL_ENABLE);
+   setControllerHints();
 
    if ((exitAtFrame) && (exitAtFrameNumber == -1))
    {
