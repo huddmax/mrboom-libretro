@@ -21,13 +21,17 @@
 
 #ifdef DEBUG
 #define XBRZ_DEFAULT_FACTOR 1
-#else
+#elif defined(__EMSCRIPTEN__) || defined(__ARM_ARCH_6__) || defined(__ARM_ARCH_7__)
 #define XBRZ_DEFAULT_FACTOR 2
+#else
+#define XBRZ_DEFAULT_FACTOR 6
 #endif
 #ifdef __ARM_ARCH_6__
+#undef XBRZ_DEFAULT_FACTOR
 #define XBRZ_DEFAULT_FACTOR 1
 #endif
 #ifdef __ARM_ARCH_7__
+#undef XBRZ_DEFAULT_FACTOR
 #define XBRZ_DEFAULT_FACTOR 1
 #endif
 
@@ -398,11 +402,7 @@ void UpdateTexture(SDL_Texture *texture, bool skipRendering)
 
       for (row = 0; row < heightTexture; ++row)
       {
-         dst = (Uint32 *)((Uint8 *)pixels + row * pitch);
-         for (col = 0; col < widthTexture; ++col)
-         {
-            *dst++ = trg[row * widthTexture + col];
-         }
+         memcpy((Uint8 *)pixels + row * pitch, trg + row * widthTexture, widthTexture * sizeof(uint32_t));
       }
    }
 
@@ -1098,6 +1098,39 @@ void pollEvent()
       }
    }
 }
+
+#define DEFAULT_TIME_FACTOR 2
+#define MAX_TIME_FACTOR 4
+
+int timeFactor = DEFAULT_TIME_FACTOR;
+
+// The game clock uses hexadecimal digits: 0x130 is 1:30.
+// There is only one digit for the minutes.
+int multiplyClock(int t, int factor)
+{
+   int seconds = (((t >> 8) & 15) * 60 + ((t >> 4) & 15) * 10 + (t & 15)) * factor;
+
+   if (seconds > 9 * 60 + 59)
+   {
+      seconds = 9 * 60 + 59;
+   }
+   return ((seconds / 60) << 8) | (((seconds % 60) / 10) << 4) | (seconds % 10);
+}
+
+// Give more time when a match starts. The recorded demos of the menu
+// must keep the original duration to stay in sync.
+void extendMatchTime()
+{
+   static bool wasActive = false;
+   bool active = isGameActive();
+
+   if (active && !wasActive && !replay())
+   {
+      m.temps = multiplyClock(m.temps, timeFactor);
+   }
+   wasActive = active;
+}
+
 void loop()
 {
 
@@ -1167,6 +1200,7 @@ void loop()
    pollEvent();
 
    mrboom_loop();
+   extendMatchTime();
 
 #ifdef DEBUG
    if (mrboom_debug_state_failed())
@@ -1402,11 +1436,13 @@ int main(int argc, char **argv)
               {"skynet", no_argument, 0, 'k'},
               {"deadzone", required_argument, 0, 'd'},
               {"checkDemoMode", no_argument, 0, 'e'},
+              {"time", required_argument, 0, 'i'},
+              {"window", no_argument, 0, 'w'},
               {0, 0, 0, 0}};
       /* getopt_long stores the option index here. */
       int option_index = 0;
 
-      c = getopt_long(argc, argv, "hl:m:scv123:4:t:f:o:a:nzx:kd:e",
+      c = getopt_long(argc, argv, "hl:m:scv123:4:t:f:o:a:nzx:kd:ei:w",
                       long_options, &option_index);
 
       /* Detect the end of the options. */
@@ -1428,6 +1464,8 @@ int main(int argc, char **argv)
          log_info("  -c, --color     \t\tColor team mode\n");
          log_info("  -k, --skynet     \t\tHumans vs. machines mode\n");
          log_info("  -d <x>, --deadzone <x>\tSet joysticks dead zone, default is %d\n", DEFAULT_DEAD_ZONE);
+         log_info("  -i <x>, --time <x>\t\tLevels duration: from 1 (original) to %d, default is %d\n", MAX_TIME_FACTOR, DEFAULT_TIME_FACTOR);
+         log_info("  -w, --window     \t\tRun in a window\n");
          log_info("  -z, --nomusic     \t\tNo music\n");
          log_info("  -v, --version  \t\tDisplay version\n");
 #ifdef DEBUG
@@ -1535,6 +1573,19 @@ int main(int argc, char **argv)
          slowMode = true;
          break;
 
+      case 'i':
+         timeFactor = atoi(optarg);
+         if ((timeFactor < 1) || (timeFactor > MAX_TIME_FACTOR))
+         {
+            timeFactor = DEFAULT_TIME_FACTOR;
+         }
+         log_info("-i option given. Levels duration x%d.\n", timeFactor);
+         break;
+
+      case 'w':
+         fullscreen = false;
+         break;
+
       case 'z':
          music = false;
          break;
@@ -1624,7 +1675,7 @@ if (!fullscreen) {
                                 SDL_WINDOWPOS_UNDEFINED,
                                 SDL_WINDOWPOS_UNDEFINED,
                                 WIDTH * 3, HEIGHT * 3,
-                                SDL_WINDOW_RESIZABLE);
+                                SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
       windowID = SDL_GetWindowID(window);
 /*
 #else
@@ -1659,7 +1710,7 @@ if (!fullscreen) {
                                 SDL_WINDOWPOS_CENTERED,
                                 SDL_WINDOWPOS_CENTERED,
                                 WIDTH, HEIGHT,
-                                SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_INPUT_GRABBED);
+                                SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_INPUT_GRABBED);
       SDL_ShowCursor(SDL_DISABLE);
 }
 
@@ -1679,6 +1730,8 @@ if (!fullscreen) {
 
       widthTexture = WIDTH * xbrzFactor;
       heightTexture = HEIGHT * xbrzFactor;
+      // Use the native resolution of the screen and keep the aspect ratio
+      SDL_RenderSetLogicalSize(renderer, widthTexture, heightTexture);
       texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, widthTexture, heightTexture);
       if (!texture)
       {
