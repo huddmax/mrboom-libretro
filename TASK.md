@@ -61,6 +61,9 @@ Status: In progress
 Done:
 
 - [x] Kaho replaces the white character during matches: walking in four directions and the defeat animation.
+- [x] Zoey, Yuri, Kai and Karin (players 2 to 5): walking, defeat, card portrait, name and message.
+- [x] Mounts of players 1 to 5: kangaroo, dolphin, football, dragon and ramen bowl, with crouch, jump and defeat.
+- [x] Sick players and mounts blink in green instead of showing the original sprites.
 
 ## Player positions
 
@@ -70,16 +73,16 @@ Cards are numbered left to right, top row first.
 | Player | Card (row, column) | Card colour | Character | Match sprites | Card portrait |
 |---|---|---|---|---|---|
 | **1** | top, 1st | White | **Kaho** | **READY** | **READY** |
-| 2 | top, 2nd | Black | to create | to do | to do |
-| 3 | top, 3rd | Red | to create | to do | to do |
-| 4 | top, 4th | Pink | to create | to do | to do |
-| 5 | bottom, 1st | Blue | to create | to do | to do |
+| 2 | top, 2nd | Pink | Zoey | READY | READY |
+| 3 | top, 3rd | Red | Yuri | READY | READY |
+| 4 | top, 4th | Black | Kai | READY | READY |
+| 5 | bottom, 1st | Blue | Karin (spelling to confirm) | READY | READY |
 | 6 | bottom, 2nd | Light blue | to create | to do | to do |
 | 7 | bottom, 3rd | Green | to create | to do | to do |
 | 8 | bottom, 4th | Yellow | to create | to do | to do |
 
-Player 1 is settled: the name is **Kaho**. Only players 2 to 8 still need a name.
-The game fills in and confirms KAHO for player 1; the others still enter 3 letters.
+The game fills in and confirms the names of players 1 to 5; the others still enter 3 letters.
+Names have 4 letters in the game: Karin is KARI outside her card.
 Her card alternates "KAHO IS READY" and "OYSTER N WINE LOVER" (3 lines of 6 characters,
 letters only: the font has no "&" or "+"). The text of a ready player changes colour.
 
@@ -96,21 +99,18 @@ defeat (8 frames).
 
 Still to replace:
 
-- [ ] Mount (looks like a kangaroo; called "lapin" in the code): when Kaho rides
-      it, she is replaced by the original white character. Rider and mount are a
-      single picture, so a second sheet is needed, with our own mount design:
-      front, right, left and back, each with standing, step 1, step 2, crouching
-      and jumping, plus the rider alone in the four directions.
-      To decide: which mount (giant crab, seahorse or our own kangaroo).
-- [ ] Victory screens: the original white character is still shown.
+- [x] Mounts of players 1 to 5. Players 6 to 8 keep the original one.
+- [x] Victory screens: the original white character is still shown.
 - [x] White card in the players screen: Kaho's portrait.
-- [ ] Title screen: use our own cast.
-- [ ] App icon: use our own cast.
-- [ ] The other seven players: one original character each, in the same 8x5 sheet of 256x256 cells, plus their cards.
+- [x] Title screen: use our own cast.
+- [x] App icon: use our own cast.
+- [x] Players 6 to 8: one original character each, in the same 8x5 sheet of 256x256 cells, plus their cards.
 
 Before publishing:
 
-- [ ] Play a full match in `Mr Boom.app` with the controllers.
+- [ ] Play a full match in `Kaboom Family.app` with the controllers.
+- [ ] Permission of Zoey, Yuri, Kai and Karin (or of their parents) to appear, names included.
+- [ ] Replace what belongs to others: the Usagi rabbit (Karin), the club shirt and the cup (Yuri).
 - [x] Kaho agreed to appear in the public repository, including the name.
 
 ---
@@ -130,3 +130,61 @@ Status: Implemented, waiting for a real match
 - [x] Recorded demos keep the original bonuses.
 - [x] Compared before and after with bots on all eight levels.
 - [ ] Play a real match and adjust the numbers if needed.
+
+---
+
+# Task: Choose the character in the players screen
+
+Status: Implemented (2026-12-29) in `sdl2/characters.hpp`, waiting for a real match
+with the controllers.
+
+Problem: the character depends on the order in which people join, so with few
+players some people can never play as their own character.
+
+Proposed flow:
+
+- [x] The bomb button joins and shows a square, with the player number (P1 to P8),
+      on the first free card.
+- [x] The directions move the square between the cards, skipping the taken ones.
+- [x] Bomb confirms: the card shows "<NAME> IS READY" and nobody else can take it.
+- [x] Jump cancels the choice and the square moves again.
+- [x] The match starts only when everybody who joined has confirmed.
+- [x] No name entry any more: the name is the one of the character.
+- [x] Bots take characters that are still free.
+- [x] The last choice of each controller is proposed again in the next match.
+
+Notes for the implementation:
+
+- The game keeps its own order (starting corner, scores): only a table
+  "position -> character" is added, used by the sprites, mounts, cards and names.
+- The card texts are written by the game in join order: move them to the chosen card.
+- The game stores 4 letters: draw full names ourselves where possible (HUDSON, IPPEI).
+- Recorded demos must stay in sync (`--checkDemoMode`).
+
+Acceptance: 1, 2, 5 and 8 players; two people wanting the same card; cancel and
+choose again; bots; a second match; real controllers.
+
+Also approved for the same round:
+
+- [x] Victory screens with the winner's character.
+- [ ] Original replacements for the rabbit (P5, whose name is Kairin) and for the shirt and cup (Yuri).
+
+# Task: Family identity (title, icon and name)
+
+Status: Implemented (2026-12-29). Name and art approved by the owner.
+
+- [x] New name, chosen by the owner: **Kaboom Family**.
+- [x] Title screen: new logo and the eight characters of the family, original art.
+- [x] App icon: Zoey on her dolphin, holding a bomb.
+- [x] Players screen: the new logo too; no old character left on any card.
+- [x] App name, window title and scrolling text. Keep the credits and the license
+      of the original game.
+
+Tested with simulated players: 1, 2, 3, 4, 5, 6 and 8 people, bots, all eight levels, draw,
+medals, victory, teams of two and a second match; the 16 recorded demos still pass.
+
+Still open:
+
+- [ ] Real match in `Kaboom Family.app` with the controllers.
+- [ ] Football level: the public around the pitch still shows the old characters.
+- [ ] The new sheets of Kairin and Yuri (approved previews exist).

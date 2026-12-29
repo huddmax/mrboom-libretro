@@ -18,6 +18,8 @@ desenhos de referência nunca entram no repositório: só a grade pronta.
 
 ## 2. Preparar o prompt
 
+Para gerar com o Codex, use este prompt com a skill `gerar-imagem-codex`.
+
 Preencha os dois trechos entre colchetes:
 
 - `[4 FRAMES OF THIS CHARACTER'S OWN ENDING]`: na Kaho foi "sinking into an open oyster
@@ -73,12 +75,72 @@ Salve como `Assets/characters/playerN-nome.png`. Confira:
 
 Fundo, tamanho e alinhamento dá para corrigir. Rosto ou roupa mudando, não: gere de novo.
 
-## 4. Pôr no jogo
+## 4. Personagem na montaria
+
+Proposta em teste: o canguru é um só para todos, com sela e bandana cinza que o jogo pinta
+na cor do cartão. Canguru e personagem são imagens separadas. Assim, cada personagem novo
+só precisa de 4 desenhos sentado; o canguru não é gerado de novo.
+
+### Personagem sentado (um por personagem)
+
+Anexe: 1) a grade pronta do personagem (`playerN-nome.png`); 2) a grade do canguru, quando
+estiver aprovada. Use a mesma `[BACKGROUND COLOR]` da grade do personagem. Depois cole:
+
+```text
+Create a 2D game sprite sheet of a character in a riding pose.
+
+IMAGE 1 = CHARACTER. Copy its face, hair, outfit, accessories, colors, proportions and art style exactly.
+IMAGE 2 = MOUNT. Use it only to understand the saddle position and size. DO NOT draw the mount.
+
+CANVAS: square. Invisible grid of 2 columns x 2 rows of equal square cells.
+
+CELLS:
+1. Top left: front view.
+2. Top right: side view facing RIGHT.
+3. Bottom left: side view facing LEFT.
+4. Bottom right: back view, no face visible.
+
+POSE: sitting astride an invisible saddle, legs apart and bent, hands forward as if holding reins. Draw only the character: no animal, saddle, reins or seat.
+
+CONSISTENCY: same character and same head size in all 4 cells, as in IMAGE 1. Seat at the same height in every cell. Each sprite horizontally centered and fully inside its cell. Nothing cropped, touching or overlapping.
+
+STYLE: same as IMAGE 1: chibi, thick dark outline, clean flat colors, simple shading, readable at 150 pixels tall.
+
+BACKGROUND: one solid flat [BACKGROUND COLOR]. Do not use this color on the character. No gradient, shadows, floor, grid lines, borders, text, numbers or watermark.
+```
+
+Recorte e monte numa faixa de 1024x256 (frente, direita, esquerda, costas) e salve como
+`Assets/characters/playerN-nome-montado.png`.
+
+### Canguru (uma vez só)
+
+Grade de 2304x1536, 6 colunas x 4 linhas, células de 384x384, fundo `#00FF00`, sem ninguém
+montado. A célula é maior que a dos personagens porque o canguru não cabe em 256, mas a
+**escala é a mesma**: 256 pixels da grade são 26 do jogo.
+
+- linhas 1 a 4: frente, direita, esquerda, costas;
+- colunas 1 a 6: parado, passo A, passo B, agachado, pulando, derrotado;
+- canguru parado de frente com cerca de 280 pixels de altura, com as orelhas;
+- pés na linha 360 da célula, menos no pulo; pelo marrom-claro; sela e bandana cinza.
+
+São as poses que o jogo original usa (`lapin_mania1` a `lapin_mania5` em `mrboom.asm`).
+
+### Conferir
+
+- Componha o personagem sobre o canguru nas 4 direções antes de aprovar.
+- Tamanho máximo do conjunto: 315 de largura x 364 de altura (32x37 no jogo original). Na
+  prévia da Kaho: até 297 x 335.
+- A cabeça do personagem sentado tem o mesmo tamanho da grade dele em pé.
+- De frente, a cabeça do canguru cobre parte do personagem; de lado e de costas, o
+  personagem fica por cima.
+- O código ainda não junta as duas imagens nem pinta a sela: falta fazer isso em
+  `sdl2/hdscreens.hpp`.
+
+## 5. Pôr no jogo
 
 1. Tire o fundo e salve como `playerN.bmp`, de 32 bits com transparência, em `Assets/hd/screens.zip`.
-2. `sdl2/hdscreens.hpp` ainda só troca o player 1 (`hdPlayerHook`, `renderHdPlayers`):
-   estenda para os outros.
+   A montaria com o personagem vai em `mountN.bmp` (2304x1536).
+2. Em `sdl2/characters.hpp`, edite a tabela `characters` (são 8, um por cartão; cada pessoa escolhe o seu na tela de jogadores).
 3. Troque o retrato do cartão em `players.bmp`, dentro do mesmo zip.
-4. Em `sdl2/sdl2.cpp`, faça o nome e as mensagens como os da Kaho (`namePlayer1`,
-   `changeCardMessages`): 3 linhas de até 6 letras, sem símbolos.
+4. Na mesma tabela, ponha o nome e a mensagem: 3 linhas de até 6 letras, sem símbolos.
 5. Siga a skill `montar-e-testar`, mostre o resultado e marque como pronto no `TASK.md`.

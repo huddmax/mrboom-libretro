@@ -1,3 +1,41 @@
+# Kaboom Family 💥
+
+![Kaboom Family](Assets/screenshots/title.jpg)
+
+Fiz este jogo como uma **surpresa para a minha família**: cada um virou um personagem, com
+desenho, montaria e frase próprios. Eles amaram!
+
+Foi feito com a ajuda de duas IAs: o **Codex** gerou os desenhos e o **Claude** (Claude Code)
+escreveu o código, montou as telas e testou. As ideias, as escolhas e as aprovações foram minhas.
+
+*I made this game as a surprise for my family: each of them became a character. The art was
+generated with Codex, and the code was written with Claude. They loved it!*
+
+| Escolha do personagem | Partida | Vitória |
+|---|---|---|
+| ![](Assets/screenshots/choose.jpg) | ![](Assets/screenshots/match.jpg) | ![](Assets/screenshots/victory.jpg) |
+
+**O que mudou em relação ao jogo original:** 8 personagens com montarias, tela para escolher o
+seu, telas de início, medalhas, empate e vitória em alta resolução, e partidas mais longas.
+
+**Para jogar no Mac** (testado em Apple Silicon), com o Homebrew instalado:
+
+```sh
+brew install sdl2 sdl2_mixer minizip
+git clone https://github.com/huddmax/mrboom-libretro.git
+cd mrboom-libretro
+Assets/mac/make_app.sh
+```
+
+O `Kaboom Family.app` aparece ao lado da pasta. A bomba entra no jogo e confirma, o direcional
+escolhe e pular cancela.
+
+**Créditos:** Kaboom Family é baseado no [Mr.Boom](https://github.com/Javanaise/mrboom-libretro),
+da Remdy Software, com licença MIT. Obrigado a todos que criaram o original! O texto dele
+continua abaixo.
+
+---
+
 ## Mr.Boom port for RetroArch/Libretro and SDL.
 
 Mr.Boom is a Bomberman clone for the [RetroArch platform](http://www.retroarch.com) and was converted from DOS assembly using [asm2c](https://github.com/frranck/asm2c).

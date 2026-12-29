@@ -11,6 +11,10 @@
    320x200 buffer, white flash. Returns 1 when the sprite must not be drawn. */
 int (*playerSpriteHook)(unsigned int source, unsigned int position, int flash) = NULL;
 
+/* Called before a defeated mount is drawn on the ground. step: 0 to 10.
+   Returns 1 when it must not be drawn. */
+int (*mountShadowHook)(int player, unsigned int position, int step) = NULL;
+
 /* Called when a player may take the bonus of a cell, which can be changed. */
 void (*bonusHook)(int player, unsigned char *bonus) = NULL;
 #pragma GCC diagnostic ignored "-Woverlength-strings"
@@ -9872,7 +9876,9 @@ R(ADD(32,READDD(esi),32,(dd)READDD(edx)));
 R(XOR(32,READDD(eax),32,(dd)READDD(eax)));
 R(MOV(16,READDW(eax),16,read_dw(realAddress((offsetof(struct Mem,ombres)+READDD(ebx)), es))));
 R(ADD(32,READDD(edi),32,(dd)READDD(eax)));
+if ((mountShadowHook == NULL) || !mountShadowHook(m.ebp.dd.val / 4, m.eax.dd.val & 0xffff, m.edx.dd.val >> 5)) {
 R(SPRITE_32_32);
+}
 R(POP(32,(READDD(ebx))));
 R(POP(32,(READDD(edi))));
 R(POP(32,(READDD(esi))));

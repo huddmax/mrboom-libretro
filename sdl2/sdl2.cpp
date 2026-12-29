@@ -14,6 +14,7 @@
 #include "MrboomHelper.hpp"
 #include "xbrz.h"
 #include "hdscreens.hpp"
+#define WINDOW_TITLE "Kaboom Family"
 
 #ifndef SDL_HINT_SHUTDOWN_DBUS_ON_QUIT
 #error Please use at least SDL version 2.30.0
@@ -1360,75 +1361,6 @@ void extendMatchTime()
    wasActive = active;
 }
 
-// The first player is always Kaho: the name is filled in and confirmed as if its
-// letters had been entered. Names belong to the controllers, so the one of the
-// controller is given back when somebody else joins first.
-#define PLAYER1_NAME "kaho"
-#define PLAYER1_MESSAGE "oystern winelover " // 3 lines of 6 characters, the font has no "&"
-
-// Returns the action key pressed for the player during this frame, or NULL
-db *namePlayer1()
-{
-   static int named = -1;
-   static db previousName[4];
-   const bool lobby = inTheMenu() && !replay();
-   const int control = (lobby && (m.nombre_de_dyna > 0)) ? (int)m.control_joueur[0] : -1;
-
-   if (!lobby)
-   {
-      return NULL;
-   }
-   if ((named != -1) && (named != control))
-   {
-      memcpy(m.nick_t + named, previousName, sizeof(previousName));
-      named = -1;
-   }
-   if (control == -1)
-   {
-      return NULL;
-   }
-   if (named == -1)
-   {
-      memcpy(previousName, m.nick_t + control, sizeof(previousName));
-      memcpy(m.nick_t + control, PLAYER1_NAME, sizeof(previousName));
-      named = control;
-   }
-   if ((m.name_joueur[0] < 1) || (m.name_joueur[0] > 3))
-   {
-      return NULL;
-   }
-   m.name_joueur[0] = 3; // last letter
-   m.temps_joueur[0] = 1;
-   db *key = m.total_t + control;
-   key[0] = key[1] = key[2] = key[3] = 0; // no letter change
-   return (key[4] == 0) ? key + 4 : NULL;
-}
-
-// A card shows 4 messages in turn, of 3 lines of 6 characters
-static void changeCardMessages()
-{
-   for (int i = 0; i < nb_dyna * 4; i++)
-   {
-      db *message = m.texte1 + i * 32;
-
-      // "hosted by cpu" is about network games: keep "ready" instead,
-      // or the message of the first player
-      if ((i % 4 >= 2) && (memcmp(message, "hosted", 6) == 0))
-      {
-         memcpy(message, message - 64, 32);
-         if (i < 4)
-         {
-            memcpy(message, PLAYER1_MESSAGE, 18);
-         }
-      }
-      // Names have 3 letters in the game: with 4, it would be "kahois ready"
-      if (memcmp(message, PLAYER1_NAME "is", 6) == 0)
-      {
-         memcpy(message, " " PLAYER1_NAME "   is  ready ", 18);
-      }
-   }
-}
-
 void loop()
 {
 
@@ -1497,17 +1429,10 @@ void loop()
 
    pollEvent();
 
-   db *nameKey = namePlayer1();
-   if (nameKey != NULL)
-   {
-      *nameKey = 1;
-   }
+   holdStart();
    mrboom_loop();
-   if (nameKey != NULL)
-   {
-      *nameKey = 0;
-   }
-   changeCardMessages();
+   updateCharacterChoice();
+   keepResults();
    extendMatchTime();
 
 #ifdef DEBUG
@@ -1982,7 +1907,7 @@ int main(int argc, char **argv)
       /* Create the window and renderer */
 //#ifndef FULLSCREEN
 if (!fullscreen) {
-      window = SDL_CreateWindow(GAME_NAME,
+      window = SDL_CreateWindow(WINDOW_TITLE,
                                 SDL_WINDOWPOS_UNDEFINED,
                                 SDL_WINDOWPOS_UNDEFINED,
                                 WIDTH * 3, HEIGHT * 3,
@@ -2009,7 +1934,7 @@ if (!fullscreen) {
          height = displayHeight;
       }
 
-      window = SDL_CreateWindow(GAME_NAME,
+      window = SDL_CreateWindow(WINDOW_TITLE,
                                 SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                 width, height,
                                 SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
@@ -2017,7 +1942,7 @@ if (!fullscreen) {
 */
 } else {
       // FULLSCREEN
-      window = SDL_CreateWindow(GAME_NAME,
+      window = SDL_CreateWindow(WINDOW_TITLE,
                                 SDL_WINDOWPOS_CENTERED,
                                 SDL_WINDOWPOS_CENTERED,
                                 WIDTH, HEIGHT,
