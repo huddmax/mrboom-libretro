@@ -188,3 +188,111 @@ Still open:
 - [ ] Real match in `Kaboom Family.app` with the controllers.
 - [ ] Football level: the public around the pitch still shows the old characters.
 - [ ] The new sheets of Kairin and Yuri (approved previews exist).
+
+# Task: Minimum time for the title and victory screens, and icon size
+
+Status: Requested by the owner after the first match with the family (2026-12-29).
+Done and tested with simulated players on 2026-12-29.
+
+Problem: the children press the buttons all the time, so the title is skipped at once
+and, twice, the winner could not see the victory animation.
+
+- [x] Title: stays at least 2 seconds, whatever is pressed. Longer when nobody presses.
+- [x] Victory: stays at least 7 seconds, whatever is pressed. Then a button skips it.
+- [x] What was pressed during these times is ignored: it must not join a player,
+      confirm a character or skip the next screen.
+- [x] App icon: in the Dock it looks smaller, like an icon inside a small square.
+      Probable cause, to check: the transparent margin around the art in `mrboom.icns`,
+      which makes macOS put it on a grey square. Restarting should not change it.
+
+Acceptance: keep pressing every button on several controllers during both screens;
+compare the size of the icon with the others in the Dock; `--checkDemoMode` still passes.
+
+# Task: Keep the powers, bonus for a second egg, and the ghost skull
+
+Status: Ideas of the owner (2026-12-29). Done and tested with simulated players on 2026-12-29.
+
+## Keep the powers
+
+- [x] Losing the vest, the mount or a life does not take away the remote control or the push.
+      To check first: where the game removes them today.
+
+## Egg while already riding
+
+- [x] Decided by the owner: a spare mount. When the first one is lost, the player blinks and
+      is at once on a new one, the same, with the same animation.
+      Suggestion: one spare at most.
+
+## The skull comes back as a hot potato
+
+Asked by the owner:
+
+- [x] Who takes the skull becomes a ghost: walks through all the breakable blocks, with
+      the movement controls changed.
+- [x] Touching another player passes it on.
+- [x] Whoever has it after 13 seconds dies.
+
+Decided by the owner (2026-12-29):
+
+- [x] The 13 seconds do not restart when the skull is passed, but each pass adds 2 seconds.
+- [x] 1 second of protection before it can be given back.
+- [x] Whoever stops being a ghost inside a block: the block breaks.
+- [x] The ghost cannot drop bombs, and flames do not kill it.
+- [x] Nothing saves the one who has it at the end: no vest, mount or extra life. Somebody
+      always dies.
+- [x] Limit for the added time: the countdown never goes above 13 seconds and the skull
+      lasts 30 seconds at most.
+- [ ] 5 to 7 skulls on each map; try both and keep the best. Now 5: `NB_SKULLS`.
+- [x] Before anybody takes it, the skull is attracted by the players: when one is near, it
+      moves slowly towards them.
+- [x] A bomb in its way stops it.
+- [x] Two explosions destroy it (the other bonuses are destroyed by one).
+- [x] When somebody takes a skull, the other ones which are visible disappear.
+- [x] One ghost at a time. When it is over, each skull which had disappeared goes into a random
+      block which is still closed. With no closed block left, it does not come back.
+- [x] After the first explosion the skull looks cracked. One explosion counts once, even if
+      its flames last several frames.
+
+Defaults used, the owner may change them:
+
+- "Controls changed": reversed.
+- Shown with a transparent character, a skull and the countdown above the head.
+- Bots must run away from the ghost, and chase when they are the ghost.
+- Start with 5 skulls, hidden in the blocks like the bonuses, so they do not all come at once.
+- Attraction: 3 cells around, about a third of the speed of a player, always escapable.
+- The loose skull does not go through the blocks (only the ghost does).
+- The level without blocks: the skulls and the sushi appear on the ground, one after the
+  other, away from the players.
+
+Acceptance: the recorded demos keep the original rules (`--checkDemoMode`); 2 and 8 players;
+passing it, the end of the time inside a block, the end of the round with an active skull.
+
+## Sushi: invincible for a while
+
+Asked by the owner (2026-12-29). Works like the star of a well-known platform game, with our own look.
+
+- [x] New bonus with a sushi icon. It lasts 15 seconds.
+- [x] Invincible, faster, and walks through the breakable blocks.
+- [x] Can still drop bombs.
+- [x] Kills any monster at the first touch, also the ones with several lives.
+- [x] Does nothing to the other players.
+- [x] The only thing which saves from the skull: exception to "nothing saves". The ghost who
+      takes a sushi is free at once and the skull is destroyed. A player with a sushi who
+      touches a loose skull destroys it too.
+- [x] A ghost who touches a player with a sushi: nothing happens, the skull is not passed.
+- [x] Only one sushi on each map, never more.
+- [x] The character shines.
+- [x] At the end of the 15 seconds inside a block: the block breaks, as for the ghost.
+
+Defaults used, the owner may change them:
+
+- The character blinks during the last 3 seconds as a warning.
+- Our own sound and colours: nothing copied from other games.
+- The end of the time of the match (falling blocks): they still kill, sushi or not.
+- The recorded demos keep the original rules, without sushi.
+
+## Implementation
+
+`sdl2/powers.hpp`: called before and after each step of the game, never in the demos. Hooks
+in `mrboom.c`: `walkThroughHook` (blocks) and `keepRemoteHook` (remote controlled bombs).
+Minimum times: `holdScreens` in `sdl2/hdscreens.hpp`. Not tested yet with real controllers.

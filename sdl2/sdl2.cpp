@@ -1200,6 +1200,7 @@ static void repeatedBonus(int player, unsigned char *bonus)
    {
       return;
    }
+   takeEggWhileRiding(player, bonus);
    const bool remote = (*bonus >= BONUS_REMOTE) && (*bonus < BONUS_REMOTE + 10);
    const bool push = (*bonus >= BONUS_PUSH) && (*bonus < BONUS_PUSH + 10);
    dd *info = (dd *)((db *)&m + m.infojoueur[player]); // bombs, flame, ..., remote control
@@ -1430,9 +1431,12 @@ void loop()
    pollEvent();
 
    holdStart();
+   holdScreens();
+   preparePowers();
    mrboom_loop();
    updateCharacterChoice();
    keepResults();
+   updatePowers();
    extendMatchTime();
 
 #ifdef DEBUG

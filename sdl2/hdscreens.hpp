@@ -19,6 +19,7 @@
 #include "common.hpp"
 #include "MrboomHelper.hpp"
 #include "characters.hpp"
+#include "powers.hpp"
 #include "xbrz.h"
 
 struct HdScreen
@@ -112,7 +113,19 @@ struct HdSheet
 };
 
 // Pictures for the menus, at the scale of the 1920x1200 art
-static HdSheet hdNames, hdBanners, hdTags, hdCoins, hdWinners;
+static HdSheet hdNames, hdBanners, hdTags, hdCoins, hdWinners, hdItems, hdBadges, hdDigits;
+enum
+{
+   ITEM_SKULL, // hdItems: also the cracked skull and the sushi
+   ITEM_CRACKED,
+   ITEM_SUSHI
+};
+enum
+{
+   BADGE_SKULL, // hdBadges, above the players
+   BADGE_SUSHI,
+   BADGE_EGG
+};
 #define TAG_BOT 8        // after P1 to P8
 #define BANNER_TEAM 8    // after "X WINS!"
 #define BANNER_DRAW 9
@@ -126,6 +139,7 @@ struct HdPlayer
    int centerX2, feet; // in the 320x200 picture, centerX2 in half pixels
    int opacity;        // up to 256
    bool flash, sick;
+   int index; // position of the player, -1 for a defeated mount
    db behind[WIDTH * HEIGHT]; // the picture when the player was drawn
 };
 
@@ -153,6 +167,7 @@ static HdPlayer *newHdPlayer(const HdSheet &sheet, int row, int column, int cent
    player.feet = feet;
    player.opacity = 256;
    player.flash = player.sick = false;
+   player.index = -1;
    memcpy(player.behind, m.buffer, sizeof(player.behind));
    return &player;
 }
@@ -244,7 +259,12 @@ static int hdPlayerHook(unsigned int source, unsigned int position, int flash)
    {
       return 0;
    }
-   player->flash = flash != 0;
+   player->index = index;
+   player->flash = (flash != 0) && !isGhost(index) && !hasSushi(index); // they have their own effects
+   if (isGhost(index))
+   {
+      player->opacity = 150;
+   }
    player->sick = sick;
    return 1;
 }
@@ -316,11 +336,18 @@ static void loadHdScreens()
    loadHdSheet(zip, "tags.bmp", 96, 60, 1, nb_dyna + 1, hdTags);
    loadHdSheet(zip, "coins.bmp", 84, 84, 1, 2, hdCoins);
    loadHdSheet(zip, "winners.bmp", WINNER_CELL, WINNER_CELL, NB_CHARACTERS, 2, hdWinners);
+   loadHdSheet(zip, "items.bmp", 108, 108, 3, 1, hdItems);
+   loadHdSheet(zip, "badges.bmp", 64, 64, 3, 1, hdBadges);
+   loadHdSheet(zip, "digits.bmp", 48, 64, 10, 1, hdDigits);
    playerSpriteHook = hdPlayerHook;
    mountShadowHook = hdMountShadowHook;
    if ((hdScreens[SCREEN_PLAYERS].art != NULL) && (hdTags.cell != 0))
    {
       initCharacterChoice();
+      if ((hdItems.cell != 0) && (hdBadges.cell != 0) && (hdDigits.cell != 0))
+      {
+         initPowers();
+      }
    }
    unzClose(zip);
 }
@@ -609,6 +636,33 @@ static void keepResults()
    }
 }
 
+// Children press all the time: the title and the victory stay for a while. What is
+// pressed meanwhile is lost.
+#define TITLE_MIN_FRAMES (2 * 60)
+#define TITLE_LAST_FRAME (420 - 34 - TITLE_MIN_FRAMES) // m.pic_time goes down from 420, visible from 386
+#define VICTORY_MIN_MS 7000
+
+static void holdScreens()
+{
+   db *keys = m.total_t;
+   const bool title = inTheMenu() && !replay() && (m.pic_time > 0) && (hdScreens[SCREEN_TITLE].art != NULL);
+
+   if (title)
+   {
+      memset(keys, 0, KEY_START); // nobody joins behind the title
+      keys[KEY_START] = 0;
+      if (m.pic_time > TITLE_LAST_FRAME)
+      {
+         keys[KEY_START + 2] = 0;
+      }
+   }
+   if ((m.ordre2 == 'V') && (hdScreens[SCREEN_VICTORY].art != NULL) &&
+       (SDL_GetTicks() - hdResults.start < VICTORY_MIN_MS))
+   {
+      memset(keys, 0, KEY_START + 3);
+   }
+}
+
 static void renderConfetti(const HdCanvas &canvas, uint32_t ms)
 {
    for (int i = 0; i < 90; i++)
@@ -788,6 +842,121 @@ static bool renderHdScreen(const uint32_t *src, uint32_t *trg, int factor)
    return true;
 }
 
+// Soft light around a player, in the 1920x1200 art
+static void drawGlow(const HdCanvas &canvas, int cx, int cy, int radius, uint32_t color, int opacity)
+{
+   const int w = WIDTH * canvas.factor, h = HEIGHT * canvas.factor;
+   const float scale = canvas.factor / 6.0f, r = radius * scale;
+   const uint32_t faded = fadeColor(color, canvas.fade);
+
+   for (int y = std::max(0, (int)(cy * scale - r)); y < std::min(h, (int)(cy * scale + r) + 1); y++)
+   {
+      for (int x = std::max(0, (int)(cx * scale - r)); x < std::min(w, (int)(cx * scale + r) + 1); x++)
+      {
+         const float dx = x - cx * scale, dy = y - cy * scale, d = 1 - (dx * dx + dy * dy) / (r * r);
+         if (d > 0)
+         {
+            blendPixel(canvas.trg + y * w + x, faded, (uint32_t)(d * opacity));
+         }
+      }
+   }
+}
+
+static uint32_t rainbow(uint32_t ms)
+{
+   uint32_t color = 0;
+   for (int i = 0; i < 3; i++)
+   {
+      color = (color << 8) | (uint32_t)(155 + 100 * sinf(ms / 110.0f + i * 2.094f));
+   }
+   return color;
+}
+
+// Skulls and sushi on the ground, and the light of the players: behind them
+static void renderPowersBehind(const HdCanvas &canvas)
+{
+   const uint32_t ms = SDL_GetTicks();
+
+   if (!matchWithPowers)
+   {
+      return;
+   }
+   for (int s = 0; s < NB_SKULLS; s++)
+   {
+      const Item &skull = skulls[s];
+      if (skull.state == ITEM_VISIBLE)
+      {
+         const int cx = (int)(itemX(skull) * 6), cy = (int)(itemY(skull) * 6);
+         drawGlow(canvas, cx, cy, 80, 0x9030e0, 110 + (int)(50 * sinf(ms / 200.0f + s)));
+         drawCell(canvas, hdItems, (skull.explosions > 0) ? ITEM_CRACKED : ITEM_SKULL, 0, cx - 54,
+                  cy - 60 + (int)(5 * sinf(ms / 180.0f + s)));
+      }
+   }
+   if (sushi.state == ITEM_VISIBLE)
+   {
+      const int cx = (int)(itemX(sushi) * 6), cy = (int)(itemY(sushi) * 6);
+      drawGlow(canvas, cx, cy, 90, rainbow(ms), 190);
+      drawCell(canvas, hdItems, ITEM_SUSHI, 0, cx - 54, cy - 58 + (int)(6 * sinf(ms / 150.0f)));
+   }
+   for (int i = 0; i < (int)m.nombre_de_dyna; i++)
+   {
+      if (!isAlive(i))
+      {
+         continue;
+      }
+      if (hasSushi(i) && ((sushiTime[i] > SUSHI_WARNING) || (sushiTime[i] / 8 % 2 == 0)))
+      {
+         drawGlow(canvas, playerX(i) * 6, playerY(i) * 6 - 30, 130 + (int)(12 * sinf(ms / 90.0f)), rainbow(ms), 230);
+      }
+      if (isGhost(i))
+      {
+         drawGlow(canvas, playerX(i) * 6, playerY(i) * 6 - 30, 110, 0x7a20d0, 150);
+      }
+   }
+}
+
+// Above the heads: the countdown of the skull, the spare mount
+static void renderPowersInFront(const HdCanvas &canvas)
+{
+   if (!matchWithPowers)
+   {
+      return;
+   }
+   for (int i = 0; i < (int)m.nombre_de_dyna; i++)
+   {
+      if (!isAlive(i))
+      {
+         continue;
+      }
+      const bool riding = m.lapipipino[i] == 1;
+      const int cx = playerX(i) * 6;
+      const int top = std::max(0, (playerY(i) - (int)m.lapipipino5[i]) * 6 - (riding ? 240 : 190));
+
+      if (isGhost(i))
+      {
+         const int left = (std::min(ghostTime, ghostTotal) + GAME_FPS - 1) / GAME_FPS;
+         const int width = 60 + ((left >= 10) ? 72 : 40);
+         drawCell(canvas, hdBadges, BADGE_SKULL, 0, cx - width / 2, top);
+         if (left >= 10)
+         {
+            drawCell(canvas, hdDigits, left / 10, 0, cx - width / 2 + 58, top);
+         }
+         drawCell(canvas, hdDigits, left % 10, 0, cx - width / 2 + ((left >= 10) ? 90 : 58), top);
+      }
+      else if (hasSushi(i))
+      {
+         if ((sushiTime[i] > SUSHI_WARNING) || (sushiTime[i] / 8 % 2 == 0))
+         {
+            drawCell(canvas, hdBadges, BADGE_SUSHI, 0, cx - 32, top);
+         }
+      }
+      if (spareMount[i] && riding)
+      {
+         drawCell(canvas, hdBadges, BADGE_EGG, 0, cx + 34, playerY(i) * 6 - 20);
+      }
+   }
+}
+
 static void renderHdPlayers(uint32_t *trg, int factor)
 {
    // The frame number has already moved on when the picture is shown
@@ -808,11 +977,16 @@ static void renderHdPlayers(uint32_t *trg, int factor)
       }
    }
    const uint32_t fade = std::min(256, light * 256 / 63);
+   const HdCanvas canvas = {trg, factor, (int)fade};
+   const uint32_t shine = rainbow(SDL_GetTicks());
+
+   renderPowersBehind(canvas);
 
    for (int p = 0; p < nbHdPlayers; p++)
    {
       const HdPlayer &player = hdPlayers[p];
       const bool mount = player.sheet->cell == MOUNT_CELL;
+      const bool sushiShine = (player.index >= 0) && hasSushi(player.index);
       const int size = PLAYER_SIZE * factor * player.sheet->cell / PLAYER_CELL;
       const std::vector<uint32_t> &sheet = scaledSheet(*(HdSheet *)player.sheet, size, size);
       const int sheetWidth = player.sheet->columns * size;
@@ -837,6 +1011,10 @@ static void renderHdPlayers(uint32_t *trg, int factor)
             for (int shift = 0; shift <= 16; shift += 8)
             {
                uint32_t color = player.flash ? a : ((c >> shift) & 255) * player.opacity >> 8;
+               if (sushiShine)
+               {
+                  color = (color * 3 + ((shine >> shift) & 255) * a / 255) / 4;
+               }
                if (player.sick && !player.flash)
                {
                   color = color * ((shift == 8) ? 230 : 130) >> 8; // greenish
@@ -847,6 +1025,7 @@ static void renderHdPlayers(uint32_t *trg, int factor)
          }
       }
    }
+   renderPowersInFront(canvas);
 }
 
 #endif

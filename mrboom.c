@@ -17,6 +17,12 @@ int (*mountShadowHook)(int player, unsigned int position, int step) = NULL;
 
 /* Called when a player may take the bonus of a cell, which can be changed. */
 void (*bonusHook)(int player, unsigned char *bonus) = NULL;
+
+// Can this player (or monster) walk through this block?
+int (*walkThroughHook)(int player, int block) = NULL;
+
+// Do the remote controlled bombs of this player (offset of its info) stay so?
+int (*keepRemoteHook)(unsigned int info) = NULL;
 #pragma GCC diagnostic ignored "-Woverlength-strings"
 #pragma GCC diagnostic ignored "-Wunused-label"
 #define duree_saut 64
@@ -7047,6 +7053,9 @@ R(SHL(16,READDW(ebx),16,(dw)1));
 R(MOV(32,m.esi.dd.val,32,(((dd)offsetof(struct Mem,truc)))));
 R(ADD(32,READDD(esi),32,(dd)READDD(ebx)));
 R(ADD(32,READDD(esi),32,(dd)READDD(eax)));
+if ((walkThroughHook != NULL) && walkThroughHook((m.ebp.dd.val & 0xffff) / 2, *((db *) realAddress(READDD(esi), ds)))) {
+R(JMP(efrerrereterter));
+}
 R(CMP(8,*((db *) realAddress(READDD(esi), ds)),8,(db)0));
 R(JNE(zerrzerzeerzer));
 R(CMP(8,*((db *) realAddress((READDD(esi)+(32*13)), ds)),8,(db)1));
@@ -9509,6 +9518,9 @@ R(PUSH(16,(READDW(es))));
 R(MOV(32,READDD(ecx),32,read_dd(realAddress(offsetof(struct Mem,liste_bombe), ds))));
 R(OR(32,READDD(ecx),32,(dd)READDD(ecx)));
 R(JZ(upasdutout));
+if ((keepRemoteHook != NULL) && keepRemoteHook(m.ebx.dd.val)) {
+R(JMP(upasdutout));
+}
 R(LEA(32,m.esi.dd.val,32,(((dd)((offsetof(struct Mem,liste_bombe)+4)-taille_dune_info_bombe)))));
 unext_bomby:
 R(ADD(32,READDD(esi),32,(dd)taille_dune_info_bombe));

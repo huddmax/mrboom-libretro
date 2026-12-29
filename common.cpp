@@ -1162,7 +1162,11 @@ void mrboom_update_input(int keyid, int playerNumber, int state, bool isIA)
    if (state)
    {
       *(keys + 8 * 7 + 2) = 1; // une_touche_a_telle_ete_pressee
+#ifdef __LIBSDL__
+      if (m.pic_time && (m.pic_time <= 420 - 34 - 2 * 60)) // the title stays 2 seconds, see holdScreens
+#else
       if (m.pic_time)
+#endif
       {
          pic_timeExit = true;
       }
