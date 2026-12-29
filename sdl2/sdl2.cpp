@@ -154,6 +154,13 @@ int framesPlayed = 0;
 bool checkDemoMode = false;
 bool fullscreen = true;
 
+#define DEFAULT_TIME_FACTOR 2
+#define MAX_TIME_FACTOR 4
+
+int timeFactor = DEFAULT_TIME_FACTOR;
+
+#include "menu.hpp"
+
 void quit(int rc)
 {
    SDL_Quit();
@@ -175,6 +182,14 @@ void printJoystick()
 
 void updateInput(int keyid, int playerNumber, int state, bool isIA)
 {
+   if (isMenuOpen() && !isIA)
+   {
+      if ((keyid >= button_up) && (keyid <= button_right))
+      {
+         menuPressDirection(playerNumber, keyid, state);
+      }
+      return;
+   }
    if (!checkDemoMode)
    {
       mrboom_update_input(keyid, playerNumber, state, isIA);
@@ -194,6 +209,7 @@ void releasePad(int player)
    {
       axis[player][i] = 0;
    }
+   disconnectPadButtons(player);
    padTypes[player] = PAD_UNMAPPED;
 }
 
@@ -291,6 +307,7 @@ void addJoystick(int index)
          gameControllers[i] = gc;
          joysticksInstance[i] = SDL_JoystickInstanceID(joystick);
          padTypes[i] = getPadType(gc);
+         connectPadButtons(i, joystick);
          log_info("Pad %d: %s\n", i + 1, padProfiles[padTypes[i]].name);
          if (IFTRACES)
          {
@@ -473,8 +490,12 @@ static void updateKeyboardPlayer(int button, int player, int state)
    }
 }
 
-void updateKeyboard(Uint8 scancode, int state)
+void updateKeyboard(int scancode, int state)
 {
+   if ((scancode < 0) || (scancode >= 256))
+   {
+      return;
+   }
    if (IFTRACES)
    {
       log_info("updateKeyboard %d\n", scancode);
@@ -487,89 +508,31 @@ void updateKeyboard(Uint8 scancode, int state)
    {
       anyButtonPushedMask = anyButtonPushedMask & ~(1 << (scancode & 31));
    }
+   if (isMenuOpen())
+   {
+      menuKey(scancode, state);
+      return;
+   }
+   const int button = keyboardButtons[scancode];
+   if (button >= 0)
+   {
+      const int side = button / 16, action = button % 16;
+      if ((sameAction(action) == button_b) || (sameAction(action) == button_a) || (sameAction(action) == button_x))
+      {
+         holdForMenu(DEVICE_KEYBOARD + side, scancode, state);
+      }
+      updateKeyboardPlayer(action, nb_dyna - 2 + side, state);
+   }
    switch (scancode)
    {
-   case SDL_SCANCODE_W:
-      updateKeyboardPlayer(button_up, nb_dyna - 2, state);
-      break;
-
-   case SDL_SCANCODE_S:
-      updateKeyboardPlayer(button_down, nb_dyna - 2, state);
-      break;
-
-   case SDL_SCANCODE_A:
-      updateKeyboardPlayer(button_left, nb_dyna - 2, state);
-      break;
-
-   case SDL_SCANCODE_D:
-      updateKeyboardPlayer(button_right, nb_dyna - 2, state);
-      break;
-
-   case SDL_SCANCODE_LALT:
-      updateKeyboardPlayer(button_a, nb_dyna - 2, state);
-      break;
-
-   case SDL_SCANCODE_LCTRL:
-   case SDL_SCANCODE_LGUI:
-      updateKeyboardPlayer(button_b, nb_dyna - 2, state);
-      break;
-
-   case SDL_SCANCODE_LSHIFT:
-      updateKeyboardPlayer(button_x, nb_dyna - 2, state);
-      break;
-
    case SDL_SCANCODE_SPACE:
       updateInput(button_select, nb_dyna - 2, state, false);
       break;
 
    case SDL_SCANCODE_RETURN:
-      updateInput(button_start, nb_dyna - 2, state, false);
-      updateInput(button_start, nb_dyna - 1, state, false);
-      updateKeyboardPlayer(button_a, nb_dyna - 1, state);
-      break;
-
    case SDL_SCANCODE_KP_ENTER:
       updateInput(button_start, nb_dyna - 2, state, false);
       updateInput(button_start, nb_dyna - 1, state, false);
-      updateKeyboardPlayer(button_x, nb_dyna - 1, state); // also jump 1st player
-      break;
-
-   case SDL_SCANCODE_UP:
-      updateKeyboardPlayer(button_up, nb_dyna - 1, state);
-      break;
-
-   case SDL_SCANCODE_DOWN:
-      updateKeyboardPlayer(button_down, nb_dyna - 1, state);
-      break;
-
-   case SDL_SCANCODE_LEFT:
-      updateKeyboardPlayer(button_left, nb_dyna - 1, state);
-      break;
-
-   case SDL_SCANCODE_RIGHT:
-      updateKeyboardPlayer(button_right, nb_dyna - 1, state);
-      break;
-   case SDL_SCANCODE_F1:
-      updateKeyboardPlayer(button_l, nb_dyna - 1, state);
-      break;
-   case SDL_SCANCODE_F2:
-      updateKeyboardPlayer(button_r, nb_dyna - 1, state);
-      break;
-   case SDL_SCANCODE_PAGEDOWN:
-   case SDL_SCANCODE_KP_PERIOD:
-      updateKeyboardPlayer(button_a, nb_dyna - 1, state);
-      break;
-
-   case SDL_SCANCODE_END:
-   case SDL_SCANCODE_RCTRL:
-   case SDL_SCANCODE_RGUI:
-   case SDL_SCANCODE_KP_0:
-      updateKeyboardPlayer(button_b, nb_dyna - 1, state);
-      break;
-
-   case SDL_SCANCODE_HOME:
-   case SDL_SCANCODE_RSHIFT:
-      updateKeyboardPlayer(button_x, nb_dyna - 1, state);
       break;
 
    case SDL_SCANCODE_ESCAPE:
@@ -710,6 +673,10 @@ void pollEvent()
          }
          if (e.jaxis.axis >= NB_STICKS_MAX_PER_PAD * 2)
          {
+            if (isController && (e.jaxis.axis <= SDL_CONTROLLER_AXIS_TRIGGERRIGHT))
+            {
+               padTrigger(player, e.jaxis.which, PAD_LEFT_TRIGGER + e.jaxis.axis - SDL_CONTROLLER_AXIS_TRIGGERLEFT, e.caxis.value);
+            }
             if (IFTRACES)
             {
                log_info("ignoring e.jaxis.axis=%d e.jaxis.value=%d e.caxis.value=%d player=%d\n", e.jaxis.axis, e.jaxis.value, e.caxis.value, getPlayerFromJoystickPort(e.jaxis.which));
@@ -902,89 +869,7 @@ void pollEvent()
             break;
          }
 
-         switch (e.cbutton.button)
-         {
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_A:
-
-         
-            updateInput(padProfiles[padTypes[player]].south, player, 1, false);
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_A\n");
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_B:
-            updateInput(padProfiles[padTypes[player]].east, player, 1, false);
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_B\n");
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_X:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_X\n");
-            updateInput(padProfiles[padTypes[player]].west, player, 1, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_Y:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_Y\n");
-            updateInput(padProfiles[padTypes[player]].north, player, 1, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_LEFTSHOULDER\n");
-            updateInput(button_l, player, 1, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_RIGHTSHOULDER\n");
-            updateInput(button_r, player, 1, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_BACK:
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_GUIDE:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_BACK or SDL_CONTROLLER_BUTTON_GUIDE\n");
-            updateInput(button_select, player, 1, false);
-            anySelectButtonPushedMask = anySelectButtonPushedMask | (1 << e.jbutton.which);
-            break;
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_START:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_START\n");
-            updateInput(button_start, player, 1, false);
-            anyStartButtonPushedMask = anyStartButtonPushedMask | (1 << e.jbutton.which);
-            break;
-            /*
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_UP:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_UP\n");
-                        updateInput(button_up, player, 1, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_DOWN\n");
-                        updateInput(button_down, player, 1, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_LEFT\n");
-                        updateInput(button_left, player, 1, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_RIGHT\n");
-                        updateInput(button_right, player, 1, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-            */
-         default:
-            if (IFTRACES)
-               log_info("unknown button %d\n", e.cbutton.button);
-            break;
-         }
+         padButton(player, e.jbutton.which, e.jbutton.button, 1);
          anyButtonPushedMask = anyButtonPushedMask | (1 << e.jbutton.button);
          break;
       case SDL_JOYBUTTONUP:
@@ -1019,93 +904,15 @@ void pollEvent()
             log_error("player == nb_dyna\n");
             break;
          }
-         switch (e.jbutton.button)
-         {
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_A:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_A\n");
-            updateInput(padProfiles[padTypes[player]].south, player, 0, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_B:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_B\n");
-            updateInput(padProfiles[padTypes[player]].east, player, 0, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_X:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_X\n");
-            updateInput(padProfiles[padTypes[player]].west, player, 0, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_Y:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_Y\n");
-            updateInput(padProfiles[padTypes[player]].north, player, 0, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_LEFTSHOULDER\n");
-            updateInput(button_l, player, 0, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_RIGHTSHOULDER\n");
-            updateInput(button_r, player, 0, false);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_BACK:
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_GUIDE:         
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_BACK or SDL_CONTROLLER_BUTTON_GUIDE\n");
-            updateInput(button_select, player, 0, false);
-            anySelectButtonPushedMask = anySelectButtonPushedMask & ~(1 << e.jbutton.which);
-            break;
-
-         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_START:
-            if (IFTRACES)
-               log_info("SDL_CONTROLLER_BUTTON_START\n");
-            updateInput(button_start, player, 0, false);
-            anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-            break;
-            /*
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_UP:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_UP\n");
-                        updateInput(button_up, player, 0, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_DOWN\n");
-                        updateInput(button_down, player, 0, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_LEFT\n");
-                        updateInput(button_left, player, 0, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-
-                     case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-                        if (IFTRACES) log_debug("SDL_CONTROLLER_BUTTON_DPAD_RIGHT\n");
-                        updateInput(button_right, player, 0, false);
-                        anyStartButtonPushedMask = anyStartButtonPushedMask & ~(1 << e.jbutton.which);
-                        break;
-                     */
-         default:
-            if (IFTRACES)
-               log_info("unknown button %d\n", e.cbutton.button);
-            break;
-         }
+         padButton(player, e.jbutton.which, e.jbutton.button, 0);
          anyButtonPushedMask = anyButtonPushedMask & ~(1 << e.jbutton.button);
          break;
 
       case SDL_KEYDOWN:
-         updateKeyboard(e.key.keysym.scancode, 1);
+         if (!e.key.repeat)
+         {
+            updateKeyboard(e.key.keysym.scancode, 1);
+         }
          break;
 
       case SDL_KEYUP:
@@ -1125,11 +932,6 @@ void pollEvent()
       }
    }
 }
-
-#define DEFAULT_TIME_FACTOR 2
-#define MAX_TIME_FACTOR 4
-
-int timeFactor = DEFAULT_TIME_FACTOR;
 
 // The game clock uses hexadecimal digits: 0x130 is 1:30.
 // There is only one digit for the minutes.
@@ -1358,6 +1160,10 @@ void extendMatchTime()
    if (active && !wasActive && !replay())
    {
       m.temps = multiplyClock(m.temps, timeFactor);
+      if (settings[SETTING_LEVEL] == 1) // random
+      {
+         chooseNextLevels();
+      }
    }
    wasActive = active;
 }
@@ -1430,14 +1236,17 @@ void loop()
 
    pollEvent();
 
-   holdStart();
-   holdScreens();
-   preparePowers();
-   mrboom_loop();
-   updateCharacterChoice();
-   keepResults();
-   updatePowers();
-   extendMatchTime();
+   if (!updateMenu())
+   {
+      holdStart();
+      holdScreens();
+      preparePowers();
+      mrboom_loop();
+      updateCharacterChoice();
+      keepResults();
+      updatePowers();
+      extendMatchTime();
+   }
 
 #ifdef DEBUG
    if (mrboom_debug_state_failed())
@@ -1649,6 +1458,9 @@ int main(int argc, char **argv)
 {
    bool showVersion = false;
    int c;
+
+   loadSettings();
+   applySettings(); // the options of the command line come after
 
    while (1)
    {
@@ -1897,6 +1709,7 @@ int main(int argc, char **argv)
    }
    printKeys();
    loadHdScreens();
+   initMenu();
    bonusHook = repeatedBonus;
 
    /*

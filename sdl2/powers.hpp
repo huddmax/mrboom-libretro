@@ -20,7 +20,7 @@
 #include "characters.hpp"
 
 #define GAME_FPS 60
-#define NB_SKULLS 5 // the owner wants 5 to 7
+#define MAX_SKULLS 7
 #define SKULL_TIME (13 * GAME_FPS)      // the countdown never goes above
 #define SKULL_PASS_BONUS (2 * GAME_FPS) // each time it is passed
 #define SKULL_TOTAL (30 * GAME_FPS)     // whatever happens
@@ -64,7 +64,9 @@ struct Item
 };
 
 static bool powersEnabled = false; // needs the high resolution pictures
-static Item skulls[NB_SKULLS], sushi;
+static Item skulls[MAX_SKULLS], sushi;
+static int nbSkulls = 5; // on each map
+static bool sushiEnabled = true;
 static int ghost = -1; // player who has the skull
 static int ghostTime, ghostTotal;
 static int protection[nb_dyna]; // frames before the skull can be given back to this player
@@ -119,7 +121,7 @@ static void hideItem(Item &item)
    for (int c = 0; c < MAP_CELLS; c++)
    {
       bool used = (sushi.state == ITEM_HIDDEN) && (sushi.cell == c);
-      for (int i = 0; i < NB_SKULLS; i++)
+      for (int i = 0; i < MAX_SKULLS; i++)
       {
          used = used || ((skulls[i].state == ITEM_HIDDEN) && (skulls[i].cell == c));
       }
@@ -150,19 +152,22 @@ static void startPowers()
 {
    srand((unsigned int)SDL_GetPerformanceCounter());
    sushi.state = ITEM_GONE;
-   for (int i = 0; i < NB_SKULLS; i++)
+   for (int i = 0; i < MAX_SKULLS; i++)
    {
       skulls[i].state = ITEM_GONE;
    }
    levelWithoutBlocks = std::count((db *)m.truc, (db *)m.truc + MAP_CELLS, BLOCK) == 0;
-   for (int i = 0; i < NB_SKULLS; i++)
+   for (int i = 0; i < nbSkulls; i++)
    {
       skulls[i].explosions = 0;
       hideItem(skulls[i]);
       skulls[i].delay = (10 + 15 * i) * GAME_FPS; // one after the other
    }
    sushi.explosions = 0;
-   hideItem(sushi);
+   if (sushiEnabled)
+   {
+      hideItem(sushi);
+   }
    sushi.delay = (20 + randomNumber(40)) * GAME_FPS;
    ghost = -1;
    memset(protection, 0, sizeof(protection));
@@ -182,7 +187,7 @@ static void breakBlockUnder(int player)
 static void endOfGhost()
 {
    ghost = -1;
-   for (int i = 0; i < NB_SKULLS; i++)
+   for (int i = 0; i < MAX_SKULLS; i++)
    {
       if (skulls[i].state == ITEM_WAITING)
       {
@@ -405,7 +410,7 @@ static void attractSkull(Item &skull)
 
 static void updateSkulls()
 {
-   for (int s = 0; s < NB_SKULLS; s++)
+   for (int s = 0; s < MAX_SKULLS; s++)
    {
       Item &skull = skulls[s];
       const bool ready = updateItem(skull, SKULL_EXPLOSIONS);
@@ -599,7 +604,7 @@ static void guideBot(int player, db *keys)
       {
          threat = playerCell(ghost);
       }
-      for (int i = 0; (ghost == -1) && (i < NB_SKULLS); i++)
+      for (int i = 0; (ghost == -1) && (i < MAX_SKULLS); i++)
       {
          const int d = abs(skulls[i].cell % MAP_WIDTH - xPlayer(player)) + abs(skulls[i].cell / MAP_WIDTH - yPlayer(player));
          if ((skulls[i].state == ITEM_VISIBLE) && (d < 3) && (d < closest))

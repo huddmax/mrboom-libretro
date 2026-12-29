@@ -296,3 +296,19 @@ Defaults used, the owner may change them:
 `sdl2/powers.hpp`: called before and after each step of the game, never in the demos. Hooks
 in `mrboom.c`: `walkThroughHook` (blocks) and `keepRemoteHook` (remote controlled bombs).
 Minimum times: `holdScreens` in `sdl2/hdscreens.hpp`. Not tested yet with real controllers.
+
+# Task: Menu with the settings and the buttons
+
+Status: Asked by the owner on 2026-12-29. Done and tested with virtual controllers and
+simulated keys. Not tested yet with real controllers.
+
+- [x] Opens in the players screen, holding the same button for 5 seconds. A bar shows it.
+- [x] Everybody can change the buttons of the own controller: bomb, remote control, jump, start
+      and add a bot. Both sides of the keyboard too, with the directions.
+- [x] Level (in sequence, random or a fixed one), duration, teams, music and volume of the effects.
+- [x] Powers: only the number of skulls (0, 3, 5 or 7) and the sushi. The rest does not change.
+- [x] Saved for the next time, in `settings.txt` in the folder of preferences of the user.
+
+`sdl2/menu.hpp`. The menu itself always uses the same buttons, so nobody can be locked out. A
+button which already had an action swaps it with the new one. Two equal controllers without a
+serial number are told apart by the order of connection. Without a file, nothing changes.

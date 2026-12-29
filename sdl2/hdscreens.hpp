@@ -113,7 +113,7 @@ struct HdSheet
 };
 
 // Pictures for the menus, at the scale of the 1920x1200 art
-static HdSheet hdNames, hdBanners, hdTags, hdCoins, hdWinners, hdItems, hdBadges, hdDigits;
+static HdSheet hdNames, hdBanners, hdTags, hdCoins, hdWinners, hdItems, hdBadges, hdDigits, hdFont;
 enum
 {
    ITEM_SKULL, // hdItems: also the cracked skull and the sushi
@@ -130,6 +130,9 @@ enum
 #define BANNER_TEAM 8    // after "X WINS!"
 #define BANNER_DRAW 9
 #define WINNER_CELL 560
+#define FONT_CELL 60 // Latin-1, from the space
+#define FONT_COLUMNS 16
+#define FONT_ROWS 14
 #define WINNER_FEET (WINNER_CELL * PLAYER_FEET / PLAYER_CELL)
 
 struct HdPlayer
@@ -339,6 +342,7 @@ static void loadHdScreens()
    loadHdSheet(zip, "items.bmp", 108, 108, 3, 1, hdItems);
    loadHdSheet(zip, "badges.bmp", 64, 64, 3, 1, hdBadges);
    loadHdSheet(zip, "digits.bmp", 48, 64, 10, 1, hdDigits);
+   loadHdSheet(zip, "font.bmp", FONT_CELL, FONT_CELL, FONT_COLUMNS, FONT_ROWS, hdFont);
    playerSpriteHook = hdPlayerHook;
    mountShadowHook = hdMountShadowHook;
    if ((hdScreens[SCREEN_PLAYERS].art != NULL) && (hdTags.cell != 0))
@@ -553,6 +557,67 @@ static void drawBox(const HdCanvas &canvas, int cx, int cy, int halfWidth, int h
       }
    }
 }
+
+// Text in UTF-8, only the Latin-1 characters. align: -1 from x, 0 centered. y: middle
+static void drawText(const HdCanvas &canvas, const std::string &text, int x, int y, int align)
+{
+   static int widths[FONT_COLUMNS * FONT_ROWS]; // in the texture
+   static bool measured = false;
+   const int cell = FONT_CELL * canvas.factor / 6;
+   std::vector<int> glyphs;
+   int total = 0;
+
+   if (hdFont.cell == 0)
+   {
+      return;
+   }
+   if (!measured)
+   {
+      const std::vector<uint32_t> &sheet = scaledSheet(hdFont, cell, cell);
+      for (int g = 0; g < FONT_COLUMNS * FONT_ROWS; g++)
+      {
+         for (int i = 0; i < cell * cell; i++)
+         {
+            const int column = i % cell;
+            if ((sheet[(g / FONT_COLUMNS * cell + i / cell) * FONT_COLUMNS * cell + g % FONT_COLUMNS * cell + column] >> 24) > 100)
+            {
+               widths[g] = std::max(widths[g], column + 1);
+            }
+         }
+      }
+      widths[0] = cell / 3; // space
+      measured = true;
+   }
+   for (size_t i = 0; i < text.size(); i++)
+   {
+      unsigned int c = (unsigned char)text[i];
+      if (((c & 0xe0) == 0xc0) && (i + 1 < text.size()))
+      {
+         c = ((c & 31) << 6) | (text[++i] & 63);
+      }
+      else if (c >= 0x80) // longer sequences
+      {
+         while ((i + 1 < text.size()) && ((text[i + 1] & 0xc0) == 0x80))
+         {
+            i++;
+         }
+         c = '?';
+      }
+      glyphs.push_back(((c >= 32) && (c < 256)) ? c - 32 : '?' - 32);
+      total += widths[glyphs.back()] * 6 / canvas.factor - 3;
+   }
+   if (align == 0)
+   {
+      x -= total / 2;
+   }
+   for (size_t i = 0; i < glyphs.size(); i++)
+   {
+      drawCell(canvas, hdFont, glyphs[i] % FONT_COLUMNS, glyphs[i] / FONT_COLUMNS, x, y - FONT_CELL / 2);
+      x += widths[glyphs[i]] * 6 / canvas.factor - 3; // the outlines overlap
+   }
+}
+
+static void (*menuRenderer)(const HdCanvas &canvas) = NULL; // menu.hpp
 
 // By position: P1 to P8. Same colours as tags.bmp
 static const uint32_t playerColors[nb_dyna] = {
@@ -839,6 +904,10 @@ static bool renderHdScreen(const uint32_t *src, uint32_t *trg, int factor)
          blendPixel(trg + i, ink[(i / w / factor) * WIDTH + (i % w) / factor], a);
       }
    }
+   if ((kind == SCREEN_PLAYERS) && (menuRenderer != NULL))
+   {
+      menuRenderer(canvas);
+   }
    return true;
 }
 
@@ -881,7 +950,7 @@ static void renderPowersBehind(const HdCanvas &canvas)
    {
       return;
    }
-   for (int s = 0; s < NB_SKULLS; s++)
+   for (int s = 0; s < MAX_SKULLS; s++)
    {
       const Item &skull = skulls[s];
       if (skull.state == ITEM_VISIBLE)

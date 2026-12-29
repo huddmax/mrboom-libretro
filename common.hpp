@@ -83,6 +83,7 @@ extern int libretro_sfx_volume;
 #if defined __LIBSDL2__ || __LIBSDL__
 extern int  sdl2_fx_volume;
 extern bool music;
+void mrboom_set_volumes(int fxVolume, bool musicOn);
 #define DEFAULT_SDL2_FX_VOLUME         4
 #define DEFAULT_TRACE_MAX              1 | DEBUG_MASK_GRIDS
 #endif
