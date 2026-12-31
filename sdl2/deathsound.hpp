@@ -17,10 +17,12 @@
 
 #define DEATH_SOUND_CHANNEL 0
 #define DEATH_SOUND_TOGETHER 30 // frames: these deaths count as one
-#define DEATH_SOUND_GAIN 3.0f   // the recording is quiet: it must be heard above the explosions
+#define DEATH_SOUND_GAIN 7.0f   // the recording is quiet: it must be heard above the explosions
+#define DEATH_SOUND_OTHERS 30   // percent of the music and of the other effects meanwhile
 
 extern bool audio;
 extern bool (*victorySoundHook)();
+extern void mrboom_set_music_percent(int percent);
 
 static Mix_Chunk *deathSound = NULL;
 static bool aliveBefore[nb_dyna];
@@ -83,6 +85,28 @@ static void initDeathSound()
    victorySoundHook = playVictorySound;
    Mix_AllocateChannels(MIX_CHANNELS + 1); // the game keeps its 8
    Mix_ReserveChannels(DEATH_SOUND_CHANNEL + 1);
+}
+
+// Each frame, also in the menu: the others go down at once, and come back slowly
+static void updateOtherSounds()
+{
+   static int percent = 100;
+   const int before = percent;
+
+   if (deathSound == NULL)
+   {
+      return;
+   }
+   percent = Mix_Playing(DEATH_SOUND_CHANNEL) ? DEATH_SOUND_OTHERS : std::min(100, percent + 3);
+   if (percent == before)
+   {
+      return;
+   }
+   for (int i = DEATH_SOUND_CHANNEL + 1; i <= MIX_CHANNELS; i++)
+   {
+      Mix_Volume(i, MIX_MAX_VOLUME * percent / 100);
+   }
+   mrboom_set_music_percent(percent);
 }
 
 // Around each step of the game. Outside a match nobody dies: the next round resets the players

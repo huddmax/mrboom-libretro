@@ -130,6 +130,7 @@ const char *musics_filenames[NB_CHIPTUNES + PADDING_FALCON] = {
 int sdl2_fx_volume = DEFAULT_SDL2_FX_VOLUME;
 static bool musicOn = true;
 static int musicVolume = 0; // of the current music
+static int musicPercent = 100; // less while another sound must be heard
 
 static Mix_Chunk *wave[NB_WAV];
 static Mix_Music *musics[NB_CHIPTUNES];
@@ -813,6 +814,20 @@ static void mrboom_api()
    a##b = a();
 
 #if defined __LIBSDL2__ || defined(__LIBSDL__)
+static int currentMusicVolume()
+{
+   return musicOn ? musicVolume * musicPercent / 100 : 0;
+}
+
+void mrboom_set_music_percent(int percent)
+{
+   musicPercent = percent;
+   if (audio && Mix_PlayingMusic())
+   {
+      Mix_VolumeMusic(currentMusicVolume());
+   }
+}
+
 // Also before mrboom_init
 void mrboom_set_volumes(int fxVolume, bool on)
 {
@@ -831,7 +846,7 @@ void mrboom_set_volumes(int fxVolume, bool on)
    }
    if (Mix_PlayingMusic())
    {
-      Mix_VolumeMusic(musicOn ? musicVolume : 0);
+      Mix_VolumeMusic(currentMusicVolume());
    }
 }
 #endif
@@ -981,7 +996,7 @@ void mrboom_sound(void)
          }
 #if defined __LIBSDL2__ || __LIBSDL__
          musicVolume = musics_volume[index];
-         Mix_VolumeMusic(musicOn ? musicVolume : 0);
+         Mix_VolumeMusic(currentMusicVolume());
          log_debug("Playing %s volume:%d\n", musics_filenames[index], Mix_VolumeMusic(-1));
          if (Mix_PlayMusic(musics[index], -1) == -1)
          {

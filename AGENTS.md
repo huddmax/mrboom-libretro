@@ -71,7 +71,8 @@ O que já foi decidido e aprendido:
   maldição fica 7 segundos sem poder recebê-la de volta, e cada passada soma 1 segundo.
 - **Som da morte:** `Assets/sfx/arigato-checkout.wav`, em `sdl2/deathsound.hpp`, num canal só
   dele: mortes juntas tocam uma vez. Toca também na vitória, no lugar do som original, e o dono
-  o quer bem alto (`DEATH_SOUND_GAIN`). Confirme os direitos da gravação antes de distribuir o jogo.
+  o quer bem alto (`DEATH_SOUND_GAIN`): a música e os outros sons baixam enquanto ele toca
+  (`DEATH_SOUND_OTHERS`). Confirme os direitos da gravação antes de distribuir o jogo.
 - **Demonstrações do menu:** mantêm as regras originais, senão saem de sincronia.
   Confira com `./mrboom --checkDemoMode`: abre o jogo, leva alguns minutos e deve
   terminar em `SUCCESS check demos`.

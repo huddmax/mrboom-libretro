@@ -1264,6 +1264,7 @@ void loop()
       done = SDL_TRUE;
    }
 
+   updateOtherSounds();
    mrboom_sound();
 
    bool skipRendering = false;
