@@ -312,3 +312,17 @@ simulated keys. Not tested yet with real controllers.
 `sdl2/menu.hpp`. The menu itself always uses the same buttons, so nobody can be locked out. A
 button which already had an action swaps it with the new one. Two equal controllers without a
 serial number are told apart by the order of connection. Without a file, nothing changes.
+
+---
+
+# Task: Replace the ghost skull with the cursed broccoli
+
+Status: Requested by the owner (2026-12-31). Pending implementation and testing.
+This supersedes the older hot-potato pass timing above; retain the other rules.
+
+- [ ] Replace the skull with an original broccoli power-up (Cursed Broccoli / brócolis amaldiçoado). Update the normal and damaged ground sprites in `items.bmp` and the overhead icon in `badges.bmp` inside `Assets/hd/screens.zip`; retain the same grid, scale, transparency, animation and countdown. Keep the damaged state visually distinct after the first explosion. Preserve sushi and egg cells.
+- [ ] Update the visible label in `sdl2/menu.hpp` (currently “Caveiras por mapa”) to “Brócolis por mapa”, keeping existing saved settings compatible.
+- [ ] In `sdl2/powers.hpp`, increase `SKULL_PROTECTION` from 1 to 7 seconds (7 * GAME_FPS). The player who passes the curse to another player cannot receive it again for seven seconds from that transfer. Protection is only against receiving the curse, not against ordinary gameplay damage. Eligible unprotected players can still receive it immediately.
+- [ ] Reduce `SKULL_PASS_BONUS` from 2 to 1 second (1 * GAME_FPS). Each successful pass adds one second to the remaining countdown, without restarting it. Preserve the initial 13-second maximum and 30-second absolute lifetime, plus all other existing rules (including sushi, attraction, two explosions, ghosts and bots).
+- [ ] Confirm timing with two players (no immediate return or bounce-back within seven seconds), then with eight players; verify successful passes add one second only, timeout still kills the current holder, and protection resets appropriately across rounds. Check the normal and damaged broccoli and the overhead icon visually, and rerun `--checkDemoMode` to preserve original demo behavior. Rebuild and test the native macOS app with real controllers.
+- [ ] Update AGENTS.md after implementation and report tests/results before committing or pushing game changes.
