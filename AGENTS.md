@@ -70,7 +70,8 @@ O que já foi decidido e aprendido:
 - **Brócolis amaldiçoado:** substituiu a caveira (no código ainda é "skull"). Quem passa a
   maldição fica 7 segundos sem poder recebê-la de volta, e cada passada soma 1 segundo.
 - **Som da morte:** `Assets/sfx/arigato-checkout.wav`, em `sdl2/deathsound.hpp`, num canal só
-  dele: mortes juntas tocam uma vez. Confirme os direitos da gravação antes de distribuir o jogo.
+  dele: mortes juntas tocam uma vez. Toca também na vitória, no lugar do som original, e o dono
+  o quer bem alto (`DEATH_SOUND_GAIN`). Confirme os direitos da gravação antes de distribuir o jogo.
 - **Demonstrações do menu:** mantêm as regras originais, senão saem de sincronia.
   Confira com `./mrboom --checkDemoMode`: abre o jogo, leva alguns minutos e deve
   terminar em `SUCCESS check demos`.

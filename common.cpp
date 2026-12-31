@@ -836,6 +836,17 @@ void mrboom_set_volumes(int fxVolume, bool on)
 }
 #endif
 
+// Set by the SDL2 version: true when it played its own sound for the victory
+bool (*victorySoundHook)() = NULL;
+
+static void playVictory()
+{
+   if ((victorySoundHook == NULL) || !victorySoundHook())
+   {
+      play(17);
+   }
+}
+
 void mrboom_sound(void)
 {
    if (!audio)
@@ -843,11 +854,18 @@ void mrboom_sound(void)
       return;
    }
    fxSound(isDrawGame, 16)
-       fxSound(won, 17)
-           fxSound(isApocalypseSoon, 18)
-               fxSound(isGamePaused, 19)
-                   fxSound(isGameUnPaused, 5)
-                       fxSound(playerGotDisease, 20)
+
+   static bool wonBefore = false;
+   if (won() && !wonBefore)
+   {
+      playVictory();
+   }
+   wonBefore = won();
+
+   fxSound(isApocalypseSoon, 18)
+       fxSound(isGamePaused, 19)
+           fxSound(isGameUnPaused, 5)
+               fxSound(playerGotDisease, 20)
 
 #ifdef __LIBRETRO__
                            static audio_mixer_voice_t *voice = NULL;

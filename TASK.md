@@ -344,4 +344,7 @@ Status: Requested by the owner (2026-12-31). The owner's recording has been edit
 
 Tested in the same match: one sound for one death, one for two deaths together, again for a later
 one; silent when the mount is lost, when the curse is passed and in the next round. Rights of the
-recording and volume by ear: still to be confirmed.
+recording: still to be confirmed.
+
+- [x] After playing (2026-12-31), the owner asked for it much louder, and also in the victory
+      screen instead of the original sound. It waits for the one of the last death to finish.
