@@ -317,23 +317,31 @@ serial number are told apart by the order of connection. Without a file, nothing
 
 # Task: Replace the ghost skull with the cursed broccoli
 
-Status: Requested by the owner (2026-12-31). Pending implementation and testing.
+Status: Implemented (2026-12-31), drawing chosen by the owner. Waiting for a real match with the controllers.
 This supersedes the older hot-potato pass timing above; retain the other rules.
 
-- [ ] Replace the skull with an original broccoli power-up (Cursed Broccoli / brócolis amaldiçoado). Update the normal and damaged ground sprites in `items.bmp` and the overhead icon in `badges.bmp` inside `Assets/hd/screens.zip`; retain the same grid, scale, transparency, animation and countdown. Keep the damaged state visually distinct after the first explosion. Preserve sushi and egg cells.
-- [ ] Update the visible label in `sdl2/menu.hpp` (currently “Caveiras por mapa”) to “Brócolis por mapa”, keeping existing saved settings compatible.
-- [ ] In `sdl2/powers.hpp`, increase `SKULL_PROTECTION` from 1 to 7 seconds (7 * GAME_FPS). The player who passes the curse to another player cannot receive it again for seven seconds from that transfer. Protection is only against receiving the curse, not against ordinary gameplay damage. Eligible unprotected players can still receive it immediately.
-- [ ] Reduce `SKULL_PASS_BONUS` from 2 to 1 second (1 * GAME_FPS). Each successful pass adds one second to the remaining countdown, without restarting it. Preserve the initial 13-second maximum and 30-second absolute lifetime, plus all other existing rules (including sushi, attraction, two explosions, ghosts and bots).
+- [x] Replace the skull with an original broccoli power-up (Cursed Broccoli / brócolis amaldiçoado). Update the normal and damaged ground sprites in `items.bmp` and the overhead icon in `badges.bmp` inside `Assets/hd/screens.zip`; retain the same grid, scale, transparency, animation and countdown. Keep the damaged state visually distinct after the first explosion. Preserve sushi and egg cells.
+- [x] Update the visible label in `sdl2/menu.hpp` (currently “Caveiras por mapa”) to “Brócolis por mapa”, keeping existing saved settings compatible.
+- [x] In `sdl2/powers.hpp`, increase `SKULL_PROTECTION` from 1 to 7 seconds (7 * GAME_FPS). The player who passes the curse to another player cannot receive it again for seven seconds from that transfer. Protection is only against receiving the curse, not against ordinary gameplay damage. Eligible unprotected players can still receive it immediately.
+- [x] Reduce `SKULL_PASS_BONUS` from 2 to 1 second (1 * GAME_FPS). Each successful pass adds one second to the remaining countdown, without restarting it. Preserve the initial 13-second maximum and 30-second absolute lifetime, plus all other existing rules (including sushi, attraction, two explosions, ghosts and bots).
 - [ ] Confirm timing with two players (no immediate return or bounce-back within seven seconds), then with eight players; verify successful passes add one second only, timeout still kills the current holder, and protection resets appropriately across rounds. Check the normal and damaged broccoli and the overhead icon visually, and rerun `--checkDemoMode` to preserve original demo behavior. Rebuild and test the native macOS app with real controllers.
 - [ ] Update AGENTS.md after implementation and report tests/results before committing or pushing game changes.
+
+Tested with an automatic match, 2 and 8 players: 60 frames more for each pass, never above 13 s,
+back to the first player after exactly 420 frames, the time over kills the holder, nothing left of
+the protection in the next round. `--checkDemoMode`: SUCCESS. Not tested: real controllers.
 
 ---
 
 # Task: Japanese checkout sound on player death
 
-Status: Requested by the owner (2026-12-31). The owner's recording has been edited and the WAV asset is stored in the repository at the owner's request; game integration and tests are pending.
+Status: Requested by the owner (2026-12-31). The owner's recording has been edited and the WAV asset is stored in the repository at the owner's request; in the game (`sdl2/deathsound.hpp`) since 2026-12-31. Waiting for a real match, to hear the volume.
 
 - [ ] Import `Assets/sfx/arigato-checkout.wav` (mono PCM, 44.1 kHz, 2.375 seconds). The source is a Japanese restaurant checkout robot recorded during the owner's Japan trip, not a human employee. Preserve the short triple checkout beep followed by exactly one “arigatou gozaimasu” (ありがとうございます); do not add a second repetition or replace the original funny delivery. The edited file has had ambient noise reduced and the voice level adjusted. Confirm redistribution rights before including the recorded sound in a distributed release.
-- [ ] Play the effect when a player character actually dies (human or bot; any cause, including the cursed broccoli timeout), once per death event. Do not play it for losing a mount, taking nonlethal damage, passing the curse, or merely changing levels. Avoid re-triggering it every frame or producing a loud stack if several players die at once.
+- [x] Play the effect when a player character actually dies (human or bot; any cause, including the cursed broccoli timeout), once per death event. Do not play it for losing a mount, taking nonlethal damage, passing the curse, or merely changing levels. Avoid re-triggering it every frame or producing a loud stack if several players die at once.
 - [ ] Use the existing sound-effects volume/mute settings, keep the gameplay responsive and preserve original demo behavior. Check the native Mac build and packaging; test normal deaths, simultaneous deaths, bot deaths, mount loss, curse timeout, and the next round. Run `--checkDemoMode` and test with real controllers.
-- [ ] Document implementation and test results; follow repository Git rules.
+- [x] Document implementation and test results; follow repository Git rules.
+
+Tested in the same match: one sound for one death, one for two deaths together, again for a later
+one; silent when the mount is lost, when the curse is passed and in the next round. Rights of the
+recording and volume by ear: still to be confirmed.

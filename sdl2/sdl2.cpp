@@ -14,6 +14,7 @@
 #include "MrboomHelper.hpp"
 #include "xbrz.h"
 #include "hdscreens.hpp"
+#include "deathsound.hpp"
 #define WINDOW_TITLE "Kaboom Family"
 
 #ifndef SDL_HINT_SHUTDOWN_DBUS_ON_QUIT
@@ -1241,10 +1242,12 @@ void loop()
       holdStart();
       holdScreens();
       preparePowers();
+      rememberAlive();
       mrboom_loop();
       updateCharacterChoice();
       keepResults();
       updatePowers();
+      updateDeathSound();
       extendMatchTime();
    }
 
@@ -1710,6 +1713,7 @@ int main(int argc, char **argv)
    printKeys();
    loadHdScreens();
    initMenu();
+   initDeathSound();
    bonusHook = repeatedBonus;
 
    /*

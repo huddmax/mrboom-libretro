@@ -13,9 +13,10 @@ make -j6 mrboom LIBSDL2=1
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 C="$TMP/Kaboom Family.app/Contents"
-mkdir -p "$C/MacOS" "$C/Resources/Assets/hd"
+mkdir -p "$C/MacOS" "$C/Resources/Assets/hd" "$C/Resources/Assets/sfx"
 cp mrboom "$C/MacOS/mrboom"
 cp Assets/hd/screens.zip "$C/Resources/Assets/hd/"
+cp Assets/sfx/arigato-checkout.wav "$C/Resources/Assets/sfx/"
 cp Assets/mac/mrboom.icns "$C/Resources/AppIcon.icns"
 cat > "$C/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>

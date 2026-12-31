@@ -50,7 +50,7 @@ static const Setting settingsTable[NB_SETTINGS] = {
     {"level", "Fase", NB_GAME_LEVELS + 2, 0, {"Em sequência", "Sorteada", "Doces", "Pinguins", "Lápis", "Selva", "Máquinas", "Futebol", "Céu", "Alienígenas"}},
     {"time", "Duração da partida", 3, 1, {"Curta", "Normal", "Longa"}},
     {"teams", "Times", 4, 0, {"Cada um por si", "Duplas", "Dois times", "Humanos x bots"}},
-    {"skulls", "Caveiras por mapa", 4, 2, {"Nenhuma", "3", "5", "7"}},
+    {"skulls", "Brócolis por mapa", 4, 2, {"Nenhum", "3", "5", "7"}},
     {"sushi", "Sushi", 2, 1, {"Desligado", "Ligado"}},
     {"music", "Música", 2, 1, {"Desligada", "Ligada"}},
     {"volume", "Volume dos efeitos", 11, DEFAULT_SDL2_FX_VOLUME, {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}}};

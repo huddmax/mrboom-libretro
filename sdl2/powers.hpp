@@ -4,8 +4,9 @@
 // Our own powers, added on top of the original rules:
 //  - a hit does not take away the push and the remote control any more;
 //  - an egg taken while riding is a spare mount;
-//  - the skull, a hot potato: who has it is a ghost, and dies when the time is over;
-//  - the sushi: invincible for a while, and the only thing which saves from the skull.
+//  - the cursed broccoli ("skull" in the code), a hot potato: who has it is a ghost, and dies
+//    when the time is over;
+//  - the sushi: invincible for a while, and the only thing which saves from the broccoli.
 //
 // They live here, next to the memory of the game: the recorded demos of the menu never
 // see them. Everything counts in frames, only while a match is played and not paused.
@@ -22,9 +23,9 @@
 #define GAME_FPS 60
 #define MAX_SKULLS 7
 #define SKULL_TIME (13 * GAME_FPS)      // the countdown never goes above
-#define SKULL_PASS_BONUS (2 * GAME_FPS) // each time it is passed
+#define SKULL_PASS_BONUS (1 * GAME_FPS) // each time it is passed
 #define SKULL_TOTAL (30 * GAME_FPS)     // whatever happens
-#define SKULL_PROTECTION GAME_FPS       // before it can be given back
+#define SKULL_PROTECTION (7 * GAME_FPS) // before it can be given back
 #define SKULL_SPEED (1 / 3.0f)          // pixels, a player walks 1
 #define SKULL_SIGHT 3                   // cells
 #define SKULL_EXPLOSIONS 2

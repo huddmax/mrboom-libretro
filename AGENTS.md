@@ -48,6 +48,8 @@ Opções: `--window` (janela) e `--time 1` a `4` (duração das fases, o padrão
 | `mrboom.c` | Jogo original convertido de assembly; só acrescentamos `playerSpriteHook`, `mountShadowHook` e `bonusHook` |
 | `tools/asm/src/mrboom.asm` | Assembly original, o melhor lugar para entender as regras |
 | `Assets/hd/screens.zip` | `title.bmp` e `players.bmp` (1920x1200), `victory.bmp`, `medals.bmp`, `player1.bmp` a `player8.bmp` (2048x1280), `mount1.bmp` a `mount8.bmp` (2304x1536, personagem já na montaria), nomes, etiquetas e medalhas |
+| `sdl2/powers.hpp`, `sdl2/deathsound.hpp` | Poderes nossos (brócolis, sushi, montaria reserva) e o som da morte |
+| `Assets/sfx/` | O som da morte |
 | `Assets/characters/` | Grades e moldes dos personagens |
 | `.claude/skills/` | Skills, listadas no `SKILLS.md` |
 | `Assets/mac/` | Ícone e script do app |
@@ -65,6 +67,10 @@ O que já foi decidido e aprendido:
 - **Poderes:** bomba, fogo, empurrar, detonador, colete e ovo (cerca de 7 por partida).
   Empurrar ou detonador repetido dá uma bomba e um fogo. Fora: caveira, patins, coração,
   relógio, bomba tripla e banana.
+- **Brócolis amaldiçoado:** substituiu a caveira (no código ainda é "skull"). Quem passa a
+  maldição fica 7 segundos sem poder recebê-la de volta, e cada passada soma 1 segundo.
+- **Som da morte:** `Assets/sfx/arigato-checkout.wav`, em `sdl2/deathsound.hpp`, num canal só
+  dele: mortes juntas tocam uma vez. Confirme os direitos da gravação antes de distribuir o jogo.
 - **Demonstrações do menu:** mantêm as regras originais, senão saem de sincronia.
   Confira com `./mrboom --checkDemoMode`: abre o jogo, leva alguns minutos e deve
   terminar em `SUCCESS check demos`.
