@@ -348,3 +348,47 @@ recording: still to be confirmed.
 
 - [x] After playing (2026-12-31), the owner asked for it much louder, and also in the victory
       screen instead of the original sound. It waits for the one of the last death to finish.
+
+## 2027-01-01 — Analógico por controle (SDL2)
+
+- [x] Na tela de jogadores segure o botão de bomba ou Ctrl por 5 segundos.
+  Em “Analógico por controle” use cima/baixo para escolher a linha e
+  esquerda/direita para trocar o controle ou ajustar. Bomba ou Enter confirma.
+  O número é o da entrada SDL no jogo. Entrar com o próprio controle já o seleciona.
+  A edição salva na hora. A navegação mantém a sensibilidade anterior até fechar
+  o menu para que o ajuste não interrompa o movimento que o acionou.
+- [x] Zona morta de 10 a 60% em passos de 1%. Restaurar remove só a preferência
+  analógica desse controle. Volta a valer --deadzone (8000 por padrão, exibido
+  como 24%), com diagonais. O modo opcional usa o maior eixo dos dois sticks,
+  exige vantagem de 2621 unidades para trocar de eixo e solta a 80% do limite.
+- [x] settings.txt no diretório de preferências SDL mantém linhas
+  `analog GUID/serial percentual quatro`. Zero segue a linha de comando.
+  Sem registro válido, usa o padrão. Mesma chave dos botões, independente da
+  ordem com seriais distintos. Se o sistema não diferencia dois aparelhos,
+  o segundo recebe #2, o terceiro #3 etc. Inverter a ordem pode trocar os ajustes.
+- [x] O evento de hat de uma instância ignorada caía no jogador 1. Agora é
+  descartado. Mantida a filtragem do par L/R, sem girar os Joy-Con. Eixos e
+  botões crus de controles mapeados já eram ignorados. O hat continua ativo
+  em aparelhos conhecidos, pois os botões do D-pad não têm movimento atribuído
+  por padrão. Não há prova de que o WaveBird duplique eixo e hat.
+- [ ] No Mac com Joy-Con 2 horizontal, testar um toque por direção, curvas,
+  reconexão e partida com controle antigo e teclado. Para diagnosticar, na raiz
+  do projeto rode `KABOOM_TRACE_PADS=1 ./mrboom --window`. Compare instante,
+  id, eixo, hat e botão no Terminal. Eventos crus e mapeados aparecem antes
+  do filtro. Dois registros sozinhos não provam dois movimentos. Sem a variável
+  o diagnóstico fica desligado.
+- [x] Teste independente em tools/tests/analog.cpp com UBSan. Em uma cópia
+  temporária, dois controles virtuais SDL, teclado, seleção, salvar/reler,
+  restaurar, eixo dominante, soltura, hat desconhecido, remoção e reconexão.
+  Conferidas as imagens renderizadas do menu principal e da página de ajuste.
+  16/16 demos OK no executável local e no do pacote sem vídeo.
+- [x] Catch antigo falhou no ARM com "unrecognized instruction mnemonic"
+  (int $3). Apenas na cópia de testes, trocado o breakpoint por __builtin_trap.
+  40 asserções passaram. STATETESTS gerou 26 estados iguais aos da compilação
+  limpa de HEAD neste Mac. Já no HEAD, 25 diferem dos arquivos .mem versionados.
+  Esses testes do núcleo não exercitam a interface SDL.
+- [ ] Backup conferido ao lado do app antes da build. Assets/mac/make_app.sh
+  concluiu, assinatura e recursos conferidos. Falta abrir pelo Finder em sessão
+  gráfica. Aqui open retornou -10827 kLSNoExecutableErr e a execução direta
+  com vídeo abortou em _RegisterApplication. O binário arm64 está presente
+  e terminou com SUCCESS check demos no modo sem vídeo.

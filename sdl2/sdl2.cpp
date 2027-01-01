@@ -233,6 +233,7 @@ void removeJoystick(int instance)
             SDL_GameControllerClose(gameControllers[i]);
             gameControllers[i] = 0;
          }
+         SDL_JoystickClose(joysticks[i]);
          joysticks[i] = 0;
          if (IFTRACES)
          {
@@ -309,6 +310,8 @@ void addJoystick(int index)
          joysticksInstance[i] = SDL_JoystickInstanceID(joystick);
          padTypes[i] = getPadType(gc);
          connectPadButtons(i, joystick);
+         if (SDL_GetHintBoolean("KABOOM_TRACE_PADS", SDL_FALSE))
+            fprintf(stderr, "pad=%d id=%d mapped=%d\n", i+1, joysticksInstance[i], gc != NULL);
          log_info("Pad %d: %s\n", i + 1, padProfiles[padTypes[i]].name);
          if (IFTRACES)
          {
@@ -321,6 +324,8 @@ void addJoystick(int index)
 
    if (noFreePlayer)
    {
+      if (gc) SDL_GameControllerClose(gc);
+      SDL_JoystickClose(joystick);
       if (IFTRACES)
       {
          log_info("Joystick cant be added (noFreePlayer)\n");
@@ -433,24 +438,6 @@ void UpdateTexture(SDL_Texture *texture, bool skipRendering)
    }
 
    SDL_UnlockTexture(texture);
-}
-
-int getPlayerFromJoystickPort(int instance)
-{
-   int i;
-
-   for (i = 0; i < nb_dyna; i++)
-   {
-      if (joysticks[i] != 0)
-      {
-         if (joysticksInstance[i] == instance)
-         {
-            return (i);
-         }
-      }
-   }
-   log_error("Error getPlayerFromJoystickPort %d\n", instance);
-   return (0);
 }
 
 int getPlayerAndTypeOfJoystickFromPort(int instance, bool *isControler)
@@ -580,12 +567,41 @@ SDL_Window *window;
 int width = 0;
 int height = 0;
 
+static int directionButton(int direction)
+{
+   return direction == 1 ? button_right : direction == -1 ? button_left :
+          direction == 2 ? button_down : button_up;
+}
+
+static void tracePad(const SDL_Event &e)
+{
+   const char *source = NULL;
+   switch (e.type)
+   {
+   case SDL_JOYAXISMOTION: source = "raw axis"; break;
+   case SDL_CONTROLLERAXISMOTION: source = "mapped axis"; break;
+   case SDL_JOYHATMOTION:
+      fprintf(stderr, "%u id=%d hat %d=%d\n", e.common.timestamp, e.jhat.which, e.jhat.hat, e.jhat.value);
+      return;
+   case SDL_JOYBUTTONDOWN: case SDL_JOYBUTTONUP:
+   case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP:
+      fprintf(stderr, "%u id=%d %s button %d=%d\n", e.common.timestamp, e.jbutton.which,
+              e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP ? "raw" : "mapped",
+              e.jbutton.button, e.jbutton.state);
+      return;
+   default: return;
+   }
+   fprintf(stderr, "%u id=%d %s %d=%d\n", e.common.timestamp, e.jaxis.which, source, e.jaxis.axis, e.jaxis.value);
+}
+
 void pollEvent()
 {
    SDL_Event e;
    int player = nb_dyna;
+   static const bool trace = SDL_GetHintBoolean("KABOOM_TRACE_PADS", SDL_FALSE);
    while (SDL_PollEvent(&e))
    {
+      if (trace) tracePad(e);
       bool isController = false;
 
       switch (e.type)
@@ -680,27 +696,27 @@ void pollEvent()
             }
             if (IFTRACES)
             {
-               log_info("ignoring e.jaxis.axis=%d e.jaxis.value=%d e.caxis.value=%d player=%d\n", e.jaxis.axis, e.jaxis.value, e.caxis.value, getPlayerFromJoystickPort(e.jaxis.which));
+               log_info("ignoring e.jaxis.axis=%d e.jaxis.value=%d e.caxis.value=%d player=%d\n", e.jaxis.axis, e.jaxis.value, e.caxis.value, player);
             }
             break;
          }
 
-         if (e.jaxis.value < -joystickDeadZone)
          {
-            axis[player][e.jaxis.axis] = -1;
-         }
-         else if (e.jaxis.value > joystickDeadZone)
-         {
-            axis[player][e.jaxis.axis] = 1;
-         }
-         else
-         {
-            axis[player][e.jaxis.axis] = 0;
-         }
-
-         if (IFTRACES)
-         {
-            log_info("e.jaxis.axis=%d e.jaxis.value=%06d e.caxis.value=%06d player=%d ", e.jaxis.axis, e.jaxis.value, e.caxis.value, getPlayerFromJoystickPort(e.jaxis.which));
+            const analog::Options options = isMenuOpen() ? menuAnalog[player] : padAnalog[player];
+            const int limit = analog::threshold(options, joystickDeadZone);
+            if (options.four)
+            {
+               analog::State &stick = sticks[player];
+               int before = stick.held;
+               int after = stick.move(e.jaxis.axis, e.jaxis.value, limit);
+               if (before != after)
+               {
+                  if (before) updateInput(directionButton(before), player, 0, false);
+                  if (after) updateInput(directionButton(after), player, 1, false);
+               }
+               break;
+            }
+            axis[player][e.jaxis.axis] = analog::legacy(e.jaxis.value, limit);
          }
          if ((e.jaxis.axis == 0) || (e.jaxis.axis == 2))
          {
@@ -710,8 +726,8 @@ void pollEvent()
                {
                   log_info(" pad RIGHT\n");
                }
-               updateInput(button_right, getPlayerFromJoystickPort(e.jaxis.which), 1, false);
-               updateInput(button_left, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
+               updateInput(button_right, player, 1, false);
+               updateInput(button_left, player, 0, false);
             }
             else if ((axis[player][0] == -1) || (axis[player][2] == -1))
             {
@@ -719,8 +735,8 @@ void pollEvent()
                {
                   log_info(" pad LEFT\n");
                }
-               updateInput(button_left, getPlayerFromJoystickPort(e.jaxis.which), 1, false);
-               updateInput(button_right, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
+               updateInput(button_left, player, 1, false);
+               updateInput(button_right, player, 0, false);
             }
             else
             {
@@ -728,8 +744,8 @@ void pollEvent()
                {
                   log_info(" pad MIDDLE X\n");
                }
-               updateInput(button_left, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
-               updateInput(button_right, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
+               updateInput(button_left, player, 0, false);
+               updateInput(button_right, player, 0, false);
             }
          }
          if ((e.jaxis.axis == 1) || (e.jaxis.axis == 3))
@@ -740,8 +756,8 @@ void pollEvent()
                {
                   log_info(" pad DOWN\n");
                }
-               updateInput(button_down, getPlayerFromJoystickPort(e.jaxis.which), 1, false);
-               updateInput(button_up, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
+               updateInput(button_down, player, 1, false);
+               updateInput(button_up, player, 0, false);
             }
             else if ((axis[player][1] == -1) || (axis[player][3] == -1))
             {
@@ -749,8 +765,8 @@ void pollEvent()
                {
                   log_info(" pad UP\n");
                }
-               updateInput(button_up, getPlayerFromJoystickPort(e.jaxis.which), 1, false);
-               updateInput(button_down, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
+               updateInput(button_up, player, 1, false);
+               updateInput(button_down, player, 0, false);
             }
             else
             {
@@ -758,17 +774,19 @@ void pollEvent()
                {
                   log_info(" pad MIDDLE Y\n");
                }
-               updateInput(button_up, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
-               updateInput(button_down, getPlayerFromJoystickPort(e.jaxis.which), 0, false);
+               updateInput(button_up, player, 0, false);
+               updateInput(button_down, player, 0, false);
             }
          }
          break;
       case SDL_JOYHATMOTION:
       {
-         int player = getPlayerFromJoystickPort(e.jhat.which);
+         // Ignored combined Joy-Cons and stale events must never reach player 1.
+         player = getPlayerAndTypeOfJoystickFromPort(e.jhat.which, &isController);
+         if (player == nb_dyna) break;
          if (IFTRACES)
          {
-            log_info("SDL_JOYHATMOTION: .jhat=%d which=%d player=%d\n", e.jhat.value, e.jhat.which, getPlayerFromJoystickPort(e.jhat.which));
+            log_info("SDL_JOYHATMOTION: .jhat=%d which=%d player=%d\n", e.jhat.value, e.jhat.which, player);
          }
 
          switch (e.jhat.value)

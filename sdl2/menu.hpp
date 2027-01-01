@@ -10,6 +10,14 @@
 #include <stdio.h>
 #include <string>
 #include <map>
+#include "analog.hpp"
+
+extern int joystickDeadZone;
+static analog::Profiles savedAnalog;
+static analog::State sticks[nb_dyna] = {};
+static analog::Options padAnalog[nb_dyna] = {};
+// Keep navigation stable while editing a limit with the stick itself.
+static analog::Options menuAnalog[nb_dyna] = {};
 
 #define MENU_HOLD_MS 5000
 #define MENU_HOLD_SHOWN_MS 1200
@@ -202,6 +210,10 @@ static void connectPadButtons(int player, SDL_Joystick *joystick)
       }
    }
    std::map<std::string, Buttons>::const_iterator saved = savedPads.find(padKeys[player]);
+   const auto profile = savedAnalog.find(padKeys[player]);
+   padAnalog[player] = profile == savedAnalog.end() ? analog::Options{} : profile->second;
+   menuAnalog[player] = padAnalog[player];
+   sticks[player] = analog::State{};
    padButtons[player] = (saved != savedPads.end()) ? saved->second : defaultPadButtons(padTypes[player]);
 }
 
@@ -226,6 +238,7 @@ static void loadSettings()
    int position = 0;
 
    srand((unsigned int)SDL_GetPerformanceCounter()); // random levels
+   savedAnalog.clear();
    defaultSettings();
    keyboardButtons = defaultKeyboardButtons();
    FILE *file = fopen(settingsPath().c_str(), "r");
@@ -240,7 +253,11 @@ static void loadSettings()
       {
          continue;
       }
-      if (!strcmp(key, "pad"))
+      if (!strcmp(key, "analog"))
+      {
+         analog::read(savedAnalog, line);
+      }
+      else if (!strcmp(key, "pad"))
       {
          Buttons b;
          if (sscanf(line + position, "%255s%n", key, &next) != 1)
@@ -312,6 +329,7 @@ static void saveSettings()
       }
       fprintf(file, "\n");
    }
+   analog::write(file, savedAnalog);
    if (keyboardChanged)
    {
       fprintf(file, "keyboard");
@@ -336,11 +354,13 @@ enum MenuPage
 {
    MENU_CLOSED,
    MENU_MAIN,
-   MENU_BUTTONS
+   MENU_BUTTONS,
+   MENU_ANALOG
 };
 enum // after the settings, in the main page
 {
    ROW_BUTTONS = NB_SETTINGS,
+   ROW_ANALOG,
    ROW_DEFAULTS,
    ROW_CLOSE,
    NB_MAIN_ROWS
@@ -388,6 +408,7 @@ static int nbButtonRows()
 
 static int nbMenuRows()
 {
+   if (menuPage == MENU_ANALOG) return 5;
    return (menuPage == MENU_MAIN) ? (int)NB_MAIN_ROWS : nbButtonRows() + 2;
 }
 
@@ -395,6 +416,13 @@ static void releaseEverything()
 {
    memset(m.total_t, 0, KEY_START + 3);
    memset(menuDirection, 0, sizeof(menuDirection));
+   for (int pad = 0; pad < nb_dyna; ++pad)
+   {
+      if (padAnalog[pad].four || menuAnalog[pad].four || padAnalog[pad].percent != menuAnalog[pad].percent)
+         memset(axis[pad], 0, sizeof(axis[pad]));
+      sticks[pad] = analog::State{};
+      menuAnalog[pad] = padAnalog[pad];
+   }
    for (int i = 0; i < NB_DEVICES; i++)
    {
       heldButton[i] = -1;
@@ -420,8 +448,54 @@ static void closeMenu()
    menuSound(3, 40);
 }
 
+// Switch only between occupied slots. Keyboard users start on the first one.
+static bool selectAnalogPad(int step)
+{
+   for (int i = 1; i <= nb_dyna; ++i)
+   {
+      int pad = (menuDevice + i * step + nb_dyna) % nb_dyna;
+      if (joysticks[pad])
+      {
+         menuDevice = pad;
+         return true;
+      }
+   }
+   return false;
+}
+
+static int analogPercent(int pad)
+{
+   int limit = analog::threshold(padAnalog[pad], joystickDeadZone);
+   return (std::max(0, std::min(32767, limit)) * 100 + 16383) / 32767;
+}
+
+static void changeAnalog(int step)
+{
+   analog::Options &options = padAnalog[menuDevice];
+   if (menuRow == 0)
+      selectAnalogPad(step);
+   else if (menuRow == 1)
+      options.percent = std::max(10, std::min(60, analogPercent(menuDevice) + step));
+   else if (menuRow == 2)
+      options.four = step > 0;
+   else
+      return;
+
+   if (menuRow != 0)
+   {
+      savedAnalog[padKeys[menuDevice]] = options;
+      saveSettings();
+   }
+   menuSound(3, 40);
+}
+
 static void menuChange(int step)
 {
+   if (menuPage == MENU_ANALOG)
+   {
+      changeAnalog(step);
+      return;
+   }
    if ((menuPage != MENU_MAIN) || (menuRow >= NB_SETTINGS))
    {
       return;
@@ -456,10 +530,10 @@ static void menuMove(int direction)
 
 static void menuBack()
 {
-   if (menuPage == MENU_BUTTONS)
+   if (menuPage == MENU_BUTTONS || menuPage == MENU_ANALOG)
    {
+      menuRow = menuPage == MENU_ANALOG ? ROW_ANALOG : ROW_BUTTONS;
       menuPage = MENU_MAIN;
-      menuRow = ROW_BUTTONS;
       saveSettings();
       menuSound(5, 40);
    }
@@ -483,6 +557,18 @@ static void menuConfirm(int device)
          applySettings();
          menuSound(3, 40);
       }
+      else if (menuRow == ROW_ANALOG)
+      {
+         menuDevice = device < nb_dyna ? device : nb_dyna - 1;
+         if (device >= nb_dyna && !selectAnalogPad(1))
+         {
+            menuSound(14, 40);
+            return;
+         }
+         menuPage = MENU_ANALOG;
+         menuRow = 0;
+         menuSound(3, 40);
+      }
       else if (menuRow == ROW_BUTTONS)
       {
          menuDevice = device;
@@ -494,6 +580,21 @@ static void menuConfirm(int device)
       {
          menuChange(1);
       }
+      return;
+   }
+   if (menuPage == MENU_ANALOG)
+   {
+      if (menuRow == 4)
+         menuBack();
+      else if (menuRow == 3)
+      {
+         padAnalog[menuDevice] = analog::Options{};
+         savedAnalog.erase(padKeys[menuDevice]);
+         saveSettings();
+         menuSound(3, 40);
+      }
+      else
+         changeAnalog(menuRow == 2 && padAnalog[menuDevice].four ? -1 : 1);
       return;
    }
    if (menuRow == nbButtonRows() + 1)
@@ -724,6 +825,8 @@ static void disconnectPadButtons(int player)
    menuDirection[player] = 0;
    padButtons[player].clear();
    padKeys[player].clear();
+   sticks[player] = analog::State{};
+   if (menuPage == MENU_ANALOG && menuDevice == player) menuBack();
    if ((menuPage == MENU_BUTTONS) && (menuDevice == player))
    {
       captureAction = NO_ACTION;
@@ -857,7 +960,7 @@ static std::string buttonOf(int action)
 
 static void renderMenuRow(const HdCanvas &canvas, int row, const char *label, const std::string &value, bool change)
 {
-   const int y = MENU_TOP + row * MENU_ROW;
+   const int y = MENU_TOP + row * (menuPage == MENU_MAIN ? 76 : MENU_ROW);
 
    if (row == menuRow)
    {
@@ -903,8 +1006,21 @@ static void renderMenu(const HdCanvas &canvas)
          renderMenuRow(canvas, i, settingsTable[i].label, settingsTable[i].values[settings[i]], true);
       }
       renderMenuRow(canvas, ROW_BUTTONS, "Configurar meus controles", "", false);
+      renderMenuRow(canvas, ROW_ANALOG, "Analógico por controle", SDL_NumJoysticks() ? "" : "Sem controle", false);
       renderMenuRow(canvas, ROW_DEFAULTS, "Voltar ao padrão", "", false);
       renderMenuRow(canvas, ROW_CLOSE, "Salvar e fechar", "", false);
+   }
+   else if (menuPage == MENU_ANALOG)
+   {
+      const analog::Options &options = padAnalog[menuDevice];
+      drawText(canvas, "ANALÓGICO", MENU_CENTER, 120, 0);
+      renderMenuRow(canvas, 0, "Controle", std::to_string(menuDevice + 1), true);
+      renderMenuRow(canvas, 1, "Zona morta", std::to_string(analogPercent(menuDevice)) + (options.percent ? "%" : "% padrão"), true);
+      renderMenuRow(canvas, 2, "Quatro direções", options.four ? "Ligado" : "Desligado", true);
+      renderMenuRow(canvas, 3, "Restaurar o padrão", "", false);
+      renderMenuRow(canvas, 4, "Voltar", "", false);
+      drawText(canvas, "Maior zona morta reduz a sensibilidade", MENU_CENTER, 820, 0);
+      drawText(canvas, "Esquerda e direita para ajustar", MENU_CENTER, 900, 0);
    }
    else
    {

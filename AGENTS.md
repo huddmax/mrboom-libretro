@@ -85,3 +85,6 @@ O que já foi decidido e aprendido:
 - **Divisão do trabalho:** o Codex só gera as imagens; todo o resto fica com o Jarvis (Claude Code).
 - **Fase 4:** não tem blocos, então nenhum poder aparece nela.
 - **Falta testar:** uma partida completa com os controles de verdade.
+- **Analógico por controle:** mantenha o padrão de --deadzone e as diagonais
+  nos controles sem ajuste. A chave do analógico em settings.txt é a mesma
+  dos botões. Para diagnóstico opcional de entradas, veja TASK.md.
